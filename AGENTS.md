@@ -640,9 +640,13 @@ Device envelopes (KyPost-Server #199/#201/#210):
   material: a presence-gated seed read (X-Wing), or legacy Secure Enclave
   decrypt, then the sealed header must equal the clear one. The SE/LAContext boundary is
   `VaultKeySealing`; tests use `FakeKeySealing` (`testVault`).
-- **New enrollment and vault seals use X-Wing.** The software seed is kept in
-  a dedicated passcode-set, ThisDeviceOnly, `.userPresence` Keychain item,
-  never in background-readable `KeychainStorage`. Its public half is separate.
+- **New enrollment and vault seals use X-Wing.** The seed is wrapped by a
+  Secure Enclave ML-KEM-768 key under `.userPresence` (`XWingSeedWrap`, KEM-DEM,
+  every stored byte authenticated) and kept in a dedicated passcode-set,
+  ThisDeviceOnly, `.userPresence` Keychain item, never in background-readable
+  `KeychainStorage`. Its public half is separate. No Enclave, no seed: only the
+  Simulator may use `SoftwareSeedWrapKeyMinting`. A bare 32-byte seed from an
+  earlier build is wrapped in place on its next presence-checked read.
   Do not claim non-exportable Secure Enclave X-Wing: Apple's standalone
   ML-KEM API is not an X-Wing HPKE private key. No custom hybrid combiner.
   `XWingKeyStoring` is the test seam. The old P-256 key stays for v4/v5 and
@@ -672,8 +676,8 @@ Device envelopes (KyPost-Server #199/#201/#210):
   Enrollment's HPKE open uses the same context, so reading the previous record
   does not prompt twice.
 - **Legacy P-256 operations require Secure Enclave** outside the Simulator.
-  X-Wing requires a passcode and the gated Keychain item; failure never
-  falls back to an ordinary Keychain seed.
+  X-Wing requires a passcode, the gated Keychain item and the Enclave wrap
+  key; failure never falls back to an ordinary Keychain or software seed.
 - **Order: validate → store durably → hold → acknowledge.** No session install
   and no acknowledgement for material not on disk.
 - **Acknowledge with metadata.** A keyring is confirmed as

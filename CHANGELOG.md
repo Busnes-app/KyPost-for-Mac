@@ -5,7 +5,8 @@
 ### Added
 
 - **Post-quantum enrollment and mail reads.** New enrollments use X-Wing HPKE
-  v6 and SAS v2, with a user-presence Keychain seed; existing P-256 enrollments
+  v6 and SAS v2. The X-Wing seed is wrapped by a Secure Enclave key under
+  user presence, with no software fallback on a device; existing P-256 enrollments
   and old mail remain readable. This client reads OpenPGP v6/RFC 9980 messages,
   dual-active v2 keyrings and 64-hex key-exchange fingerprints, and reports its
   read capability. Sending remains v4 pending the separate P4 rollout.

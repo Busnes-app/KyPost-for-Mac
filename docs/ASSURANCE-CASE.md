@@ -71,8 +71,9 @@ app.
    (`Presentation/Screens/EmailDetailView.swift`, `makeConfiguration`), and a rule list that
    blocks every load except `data:` and `about:` (`Presentation/Components/RemoteContentBlocker.swift`).
 4. **App → its storage.** Keychain items are this-device-only. The private key is sealed to a
-   X-Wing public key before it reaches the Keychain; its seed requires passcode-set,
-   ThisDeviceOnly Keychain user presence (`Domain/Security/EnrollmentVault.swift`).
+   X-Wing public key before it reaches the Keychain; its seed is wrapped by a
+   Secure Enclave ML-KEM-768 key under user presence and kept in a passcode-set,
+   ThisDeviceOnly Keychain item (`Domain/Security/DeviceAgreementKey.swift`).
 5. **Build → app.** GopenPGP and the ky-primitives X-Wing bridge are source-bound
    through pinned, checksum-verified Go modules and imported by one app file,
    `Domain/Security/GopenPGPCrypto.swift` (and by its tests).
@@ -108,7 +109,7 @@ app.
 | Response caching and cookies | Ephemeral relay sessions, no URL cache, no cookie store | `PinnedSessionDelegate.relaySessionConfiguration` |
 | Tracking pixels and remote loads | Block-all WebKit rule list until the user loads remote content | `Presentation/Components/RemoteContentBlocker.swift` |
 | Script in mail (XSS) | `allowsContentJavaScript = false`; non-persistent website data | `Presentation/Screens/EmailDetailView.swift` (`makeConfiguration`) |
-| Private key at rest | New records sealed with X-Wing; seed is in passcode-set, ThisDeviceOnly user-presence Keychain. P-256 and ECIES records remain readable for atomic migration | `Domain/Security/EnrollmentVault.swift`, `Data/Storage/KeychainStorage.swift` |
+| Private key at rest | New records sealed with X-Wing; seed is wrapped by a Secure Enclave ML-KEM-768 key and kept in passcode-set, ThisDeviceOnly user-presence Keychain. P-256 and ECIES records remain readable for atomic migration | `Domain/Security/EnrollmentVault.swift`, `Data/Storage/KeychainStorage.swift` |
 | Envelope tampering or downgrade | Only RFC 9180 HPKE envelopes (v6 X-Wing 0x647A; legacy v4/v5 P-256 0x0010, KDF 0x0001, AEAD 0x0002); the `info` binds version, device id and fingerprint. Opened only as the version the server's delivery record names; retired v2/v3 and responses with no delivery record are refused | `Domain/Security/VaultSealer.swift`, `Domain/Security/DeviceEnvelope.swift` |
 | PIN brute force | 8 to 12 digits, common PINs refused, a peppered verifier, delays of 30 s, 60 s, 5, 15 and 30 min from the third failure, wipe after 10 by default | `Domain/Security/PinPolicy.swift`, `LockoutPolicy.swift`, `PinPepper.swift` |
 | Forged signature trust | *Confirmed* only from a QR pin on this device; relay-offered keys reach at most *same key as last time*; the relay's `verified` flag is ignored and its `conflict` flag only lowers a verdict | `Domain/Models/PgpSignatureState.swift` |

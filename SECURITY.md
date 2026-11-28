@@ -233,11 +233,14 @@ is minted by the server at registration and returned exactly once.
   Hostile Location Protection is off**, and is destroyed when it is turned on. It is a
   deliberate, user-chosen posture change, not a default.
 - New enrollment uses X-Wing (ML-KEM-768 + X25519, HPKE KEM 0x647A).
-  Its software private seed is kept in a dedicated **passcode-set,
-  ThisDeviceOnly, user-presence Keychain item**, separate from ordinary
-  background-readable credentials. The seed can enter process memory only
-  after device authentication. This is not a non-exportable Secure Enclave
-  X-Wing key: Apple's standalone ML-KEM key does not expose X-Wing HPKE,
+  Its private seed is wrapped by a **Secure Enclave ML-KEM-768 key under
+  user presence** and kept in a dedicated **passcode-set, ThisDeviceOnly,
+  user-presence Keychain item**, separate from ordinary background-readable
+  credentials. The seed can enter process memory only after device
+  authentication and an enclave decapsulation; a copied Keychain item cannot
+  be opened on another device. Without a Secure Enclave there is no software
+  fallback, except in the Simulator. The X-Wing key itself is not
+  non-exportable: Apple's enclave ML-KEM key does not expose X-Wing HPKE,
   and KyPost does not implement its own hybrid combiner. A device without a
   passcode cannot enroll. Go and Swift wipe owned byte buffers; runtime key
   objects and temporary copies cannot be reliably erased.
