@@ -179,10 +179,121 @@ nonisolated func deviceKeyError(_ error: any Error) -> EnrollmentVaultError {
     return vaultError(domain: nsError.domain, code: nsError.code)
 }
 
-/// X-Wing is a software KEM on this bridge. Its seed is readable only through
-/// a ThisDeviceOnly, passcode-set, user-presence Keychain item. It is NEVER
-/// stored in the ordinary background-readable KeychainStorage. The public half
-/// is a separate item so displaying SAS or sealing does not raise a prompt.
+/// Wraps the X-Wing seed at rest. A seam because neither the Simulator nor the
+/// test host is guaranteed a Secure Enclave.
+nonisolated protocol SeedWrapKeyMinting: Sendable {
+    /// A new wrap key's blob and its public half.
+    func make() throws -> (blob: Data, publicKey: MLKEM768.PublicKey)
+    func decapsulate(_ blob: Data, _ enc: Data, context: LAContext?) throws -> SymmetricKey
+}
+
+/// Secure Enclave ML-KEM-768 under `.userPresence`: the seed opens only in this
+/// device's enclave, after presence. No Enclave, no seed: never a software key.
+nonisolated struct EnclaveSeedWrapKeyMinting: SeedWrapKeyMinting {
+    var isAvailable: @Sendable () -> Bool = { SecureEnclave.isAvailable }
+    /// Tests drop `.userPresence`; nothing else may.
+    var flags: SecAccessControlCreateFlags = [.privateKeyUsage, .userPresence]
+
+    func make() throws -> (blob: Data, publicKey: MLKEM768.PublicKey) {
+        guard isAvailable() else { throw EnrollmentVaultError.unavailable }
+        var accessError: Unmanaged<CFError>?
+        guard let access = SecAccessControlCreateWithFlags(
+            nil, kSecAttrAccessibleWhenPasscodeSetThisDeviceOnly, flags, &accessError
+        ) else { throw vaultError(from: accessError?.takeRetainedValue()) }
+        do {
+            let key = try SecureEnclave.MLKEM768.PrivateKey(accessControl: access)
+            return (key.dataRepresentation, key.publicKey)
+        } catch {
+            Log.app.error("X-Wing wrap key generation failed")
+            throw EnrollmentVaultError.unavailable
+        }
+    }
+
+    func decapsulate(_ blob: Data, _ enc: Data, context: LAContext?) throws -> SymmetricKey {
+        do {
+            return try SecureEnclave.MLKEM768.PrivateKey(dataRepresentation: blob, authenticationContext: context)
+                .decapsulate(enc)
+        } catch {
+            throw deviceKeyError(error)
+        }
+    }
+}
+
+#if DEBUG || targetEnvironment(simulator)
+/// A software wrap key, for the Simulator and tests; never in a device release.
+nonisolated struct SoftwareSeedWrapKeyMinting: SeedWrapKeyMinting {
+    func make() throws -> (blob: Data, publicKey: MLKEM768.PublicKey) {
+        let key = try MLKEM768.PrivateKey.generate()
+        return (key.seedRepresentation, key.publicKey)
+    }
+
+    func decapsulate(_ blob: Data, _ enc: Data, context: LAContext?) throws -> SymmetricKey {
+        try MLKEM768.PrivateKey(seedRepresentation: blob, publicKey: nil).decapsulate(enc)
+    }
+}
+#endif
+
+/// The Secure Enclave is required on a device; only the Simulator may fall
+/// back to the software wrap key.
+nonisolated func defaultSeedWrapKeyMinting() -> any SeedWrapKeyMinting {
+    #if targetEnvironment(simulator)
+    if SecureEnclave.isAvailable { return EnclaveSeedWrapKeyMinting() }
+    return SoftwareSeedWrapKeyMinting()
+    #else
+    return EnclaveSeedWrapKeyMinting()
+    #endif
+}
+
+/// The seed item's value: `1 || u16 blob length || wrap key blob || ML-KEM-768
+/// ciphertext || AES-256-GCM(seed)`, the AEAD key HKDF-SHA256 of the KEM
+/// secret and every byte before the box its AAD. Plain KEM-DEM, no hybrid
+/// combiner. The
+/// wrap is post-quantum, so it adds the enclave to the Keychain's protection
+/// without weakening it.
+nonisolated enum XWingSeedWrap {
+    static let info = Data("kypost-xwing-seed-wrap/v1".utf8)
+    static let encBytes = 1088
+    private static let boxBytes = 12 + 32 + 16
+
+    static func seal(_ seed: Data, minting: any SeedWrapKeyMinting) throws -> Data {
+        guard seed.count == 32 else { throw EnrollmentVaultError.unavailable }
+        let (blob, publicKey) = try minting.make()
+        guard blob.count <= Int(UInt16.max) else { throw EnrollmentVaultError.unavailable }
+        let kem = try publicKey.encapsulate()
+        let head = Data([1, UInt8(blob.count >> 8), UInt8(blob.count & 0xff)]) + blob + kem.encapsulated
+        guard let box = try AES.GCM.seal(seed, using: key(kem.sharedSecret), authenticating: head).combined
+        else { throw EnrollmentVaultError.unavailable }
+        return head + box
+    }
+
+    /// Decapsulation is the enclave operation under `context`'s presence.
+    static func open(_ stored: Data, minting: any SeedWrapKeyMinting, context: LAContext?) throws -> Data {
+        let bytes = [UInt8](stored.prefix(3))
+        guard bytes.count == 3, bytes[0] == 1 else { throw EnrollmentVaultError.unavailable }
+        let blobBytes = Int(bytes[1]) << 8 | Int(bytes[2])
+        guard stored.count == 3 + blobBytes + encBytes + boxBytes else { throw EnrollmentVaultError.unavailable }
+        let start = stored.startIndex + 3
+        let blob = Data(stored[start..<start + blobBytes])
+        let enc = Data(stored[start + blobBytes..<start + blobBytes + encBytes])
+        let secret = try minting.decapsulate(blob, enc, context: context)
+        do {
+            let box = try AES.GCM.SealedBox(combined: stored.suffix(boxBytes))
+            return try AES.GCM.open(box, using: key(secret), authenticating: stored.dropLast(boxBytes))
+        } catch {
+            throw EnrollmentVaultError.unavailable
+        }
+    }
+
+    private static func key(_ secret: SymmetricKey) -> SymmetricKey {
+        HKDF<SHA256>.deriveKey(inputKeyMaterial: secret, info: info, outputByteCount: 32)
+    }
+}
+
+/// X-Wing is a software KEM on this bridge. Its seed is wrapped by a Secure
+/// Enclave ML-KEM-768 key (`XWingSeedWrap`) and kept in a ThisDeviceOnly,
+/// passcode-set, user-presence Keychain item. It is NEVER stored in the
+/// ordinary background-readable KeychainStorage. The public half is a separate
+/// item so displaying SAS or sealing does not raise a prompt.
 nonisolated protocol XWingKeyStoring: Sendable {
     func publicKey() throws -> Data
     func withSeed<T>(context: LAContext, _ body: (Data) throws -> T) throws -> T
@@ -191,9 +302,17 @@ nonisolated protocol XWingKeyStoring: Sendable {
 
 nonisolated final class XWingKeyStore: XWingKeyStoring, @unchecked Sendable {
     private let service: String
+    private let wrapping: any SeedWrapKeyMinting
+    private let seedFlags: SecAccessControlCreateFlags
     private let lock = NSLock()
 
-    init(service: String) { self.service = service + ".xwing.v1" }
+    /// `seedFlags` is for headless tests only; production keeps `.userPresence`.
+    init(service: String, wrapping: any SeedWrapKeyMinting = defaultSeedWrapKeyMinting(),
+         seedFlags: SecAccessControlCreateFlags = .userPresence) {
+        self.service = service + ".xwing.v1"
+        self.wrapping = wrapping
+        self.seedFlags = seedFlags
+    }
 
     private func query(_ account: String) -> [CFString: Any] {
         [kSecClass: kSecClassGenericPassword, kSecAttrService: service,
@@ -225,11 +344,11 @@ nonisolated final class XWingKeyStore: XWingKeyStoring, @unchecked Sendable {
         let pub = try XWingCrypto.publicKey(seed: seed)
         var accessError: Unmanaged<CFError>?
         guard let access = SecAccessControlCreateWithFlags(
-            nil, kSecAttrAccessibleWhenPasscodeSetThisDeviceOnly, .userPresence, &accessError
+            nil, kSecAttrAccessibleWhenPasscodeSetThisDeviceOnly, seedFlags, &accessError
         ) else { throw vaultError(from: accessError?.takeRetainedValue()) }
         var seedQuery = query("seed")
         seedQuery[kSecAttrAccessControl] = access
-        seedQuery[kSecValueData] = seed
+        seedQuery[kSecValueData] = try XWingSeedWrap.seal(seed, minting: wrapping)
         let added = SecItemAdd(seedQuery as CFDictionary, nil)
         // A crash between writes leaves the seed intact. Recover it under
         // presence instead of replacing it and making a sealed vault unreadable.
@@ -262,7 +381,20 @@ nonisolated final class XWingKeyStore: XWingKeyStoring, @unchecked Sendable {
         let status = SecItemCopyMatching(q as CFDictionary, &item)
         if status == errSecUserCanceled { throw EnrollmentVaultError.cancelled }
         guard status == errSecSuccess else { throw EnrollmentVaultError.keychain(status) }
-        guard var seed = item as? Data, seed.count == 32 else { throw EnrollmentVaultError.unavailable }
+        guard var stored = item as? Data else { throw EnrollmentVaultError.unavailable }
+        defer { stored.resetBytes(in: 0..<stored.count) }
+        // A bare seed from before the wrap: wrap it in place, under the same
+        // presence. A failed rewrite leaves it for the next open.
+        if stored.count == 32 {
+            if let wrapped = try? XWingSeedWrap.seal(stored, minting: wrapping) {
+                var match = query("seed")
+                match[kSecUseAuthenticationContext] = context
+                let updated = SecItemUpdate(match as CFDictionary, [kSecValueData: wrapped] as CFDictionary)
+                if updated != errSecSuccess { Log.app.error("X-Wing seed wrap migration failed") }
+            }
+            return try body(stored)
+        }
+        var seed = try XWingSeedWrap.open(stored, minting: wrapping, context: context)
         defer { seed.resetBytes(in: 0..<seed.count) }
         return try body(seed)
     }
