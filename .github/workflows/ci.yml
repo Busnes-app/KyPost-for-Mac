@@ -33,6 +33,9 @@ name: CI
 on:
   pull_request:
     types: [opened, synchronize, reopened, ready_for_review]
+  # The merge queue tests each PR on top of the queue before it merges.
+  merge_group:
+    types: [checks_requested]
   push:
     branches: [main]
 
