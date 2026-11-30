@@ -1415,6 +1415,10 @@ an event only when asked and syncs no calendar.
 
 When the user requests a durable behavior change, record it here or in the relevant child AGENTS.md
 
+## CI merge gate
+
+- Merge gate `test` covers the application suites listed in [CONTRIBUTING.md](CONTRIBUTING.md#every-pr-must-pass-ci).
+
 ## Child DOX Index
 
 - `Dependencies/AGENTS.md` — source-bound crypto bridge, module pins and XCFramework build.

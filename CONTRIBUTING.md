@@ -173,7 +173,10 @@ if a job is genuinely flaky, that is a bug to fix in the job.
 |---|---|
 | `ios-tests` | Ad-hoc signed iOS Simulator unit target; UI tests are excluded |
 | `macos-build` | Unsigned macOS `build-for-testing`; this compiles but does not run Mac tests |
-| `test` | Aggregates both jobs and fails unless both passed |
+| `no-binaries` | Rejects committed binaries |
+| `fuzz` | Linux Swift PGP/MIME fuzzing |
+| `crypto-bridge` | Race tests for the Go crypto bridge |
+| `test` | Requires all five CI jobs on pull requests and merge-queue candidates |
 
 Use the [workflow](.github/workflows/ci.yml) and its Xcode selection/wrapper scripts for
 CI reproduction. Preserve simulator signing/Keychain entitlements. Physical-device APNs,
