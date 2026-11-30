@@ -153,16 +153,17 @@ jobs:
     # ruleset needs no change and a red macOS build still blocks a merge.
     # `always()` so it reports failure, rather than "skipped", when one fails.
     if: (always()) && github.event.pull_request.draft != true
-    needs: [ios-tests, macos-build, no-binaries]
+    needs: [ios-tests, macos-build, no-binaries, fuzz, crypto-bridge]
     runs-on: ubuntu-latest
     timeout-minutes: 5
 
     steps:
-      - name: Require the jobs above
-        env:
-          IOS: ${{ needs.ios-tests.result }}
-          MACOS: ${{ needs.macos-build.result }}
-          BINARIES: ${{ needs.no-binaries.result }}
-        run: |
-          echo "ios-tests: $IOS, macos-build: $MACOS, no-binaries: $BINARIES"
-          [ "$IOS" = success ] && [ "$MACOS" = success ] && [ "$BINARIES" = success ]
+      - name: Require every CI job to succeed
+        run: test "${{ !contains(needs.*.result, 'failure') && !contains(needs.*.result, 'cancelled') && !contains(needs.*.result, 'skipped') }}" = true
+
+  fuzz:
+    uses: ./.github/workflows/fuzz.yml
+
+  crypto-bridge:
+    if: github.event.pull_request.draft != true
+    uses: ./.github/workflows/crypto-bridge.yml
