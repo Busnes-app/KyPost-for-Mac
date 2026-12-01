@@ -73,7 +73,7 @@ struct SettingsView: View {
                         StatusBadgeView(label: "Not paired", isActive: false)
                         Spacer()
                     }
-                    Text("Pair this device with your KyPost account to load mail.")
+                    Text("Pair this device with your \(Brand.name) account to load mail.")
                         .font(AppFont.ui(13))
                         .foregroundStyle(theme.secondaryInk)
                     Button("Pair Device") { showPairingSheet = true }
@@ -142,7 +142,7 @@ struct SettingsView: View {
                     }
                 }
                 if viewModel.contactsExportDenied {
-                    Text("Contacts access is denied for KyPost.")
+                    Text("Contacts access is denied for \(Brand.name).")
                         .font(AppFont.ui(13))
                         .foregroundStyle(theme.secondaryInk)
                     Button("Open Settings") { viewModel.openContactsPrivacySettings() }
@@ -163,7 +163,7 @@ struct SettingsView: View {
             } header: {
                 Text("Contacts")
             } footer: {
-                Text("Contacts sync both ways: cards you add in Apple Contacts after you agree are sent to your KyPost server, matching contacts (same email) are linked instead of duplicated, and only cards created or imported by KyPost are ever updated or removed.")
+                Text("Contacts sync both ways: cards you add in Apple Contacts after you agree are sent to your \(Brand.name) server, matching contacts (same email) are linked instead of duplicated, and only cards created or imported by \(Brand.name) are ever updated or removed.")
             }
             .listRowBackground(theme.panel)
 

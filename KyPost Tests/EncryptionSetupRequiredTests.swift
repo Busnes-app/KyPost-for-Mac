@@ -25,7 +25,7 @@ nonisolated private let serverMessage = "Finish email encryption setup in KyPost
     @Test func withoutAMessageTheAppsOwnSentenceIsUsed() {
         let error = NetworkError.from(statusCode: 403, body: Data(#"{"error":"encryption_setup_required"}"#.utf8))
         #expect(error == .encryptionSetupRequired(message: nil))
-        #expect(error?.errorDescription == "Finish email encryption setup in KyPost on the web, then come back.")
+        #expect(error?.errorDescription == "Finish email encryption setup in \(Brand.name) on the web, then come back.")
     }
 
     @Test func anyOther403Or401StaysUnauthorized() {

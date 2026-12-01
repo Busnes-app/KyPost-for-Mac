@@ -599,7 +599,7 @@ nonisolated struct GopenPGPCrypto: PgpDecrypting, PgpEncrypting, PgpKeyInspectin
             }
             guard Self.meetsKeyFloor(key) else {
                 if refusingWeakKeys {
-                    throw PgpCryptoError.cannotEncrypt("a recipient key is shorter than KyPost accepts")
+                    throw PgpCryptoError.cannotEncrypt("a recipient key is shorter than \(Brand.name) accepts")
                 }
                 continue
             }

@@ -29,7 +29,7 @@ struct ContactRemovalIncomplete: Error, Equatable {
     var message: String {
         let removed = String(localized: "Contacts removed, but not: \(leftovers.joined(separator: ", ")).")
         guard cardsLeft else { return removed }
-        return removed + " " + String(localized: "To remove the cards, allow KyPost to access Contacts, then use Remove Exported Contacts in Settings.")
+        return removed + " " + String(localized: "To remove the cards, allow \(Brand.name) to access Contacts, then use Remove Exported Contacts in Settings.")
     }
 }
 
@@ -502,7 +502,7 @@ final class ContactSyncRepository {
         await refreshPendingSummary()
         let cardsLeft = systemContactsExporter?.hasExportedContacts() == true
         if cardsLeft {
-            leftovers.append(String(localized: "cards KyPost added to Contacts"))
+            leftovers.append(String(localized: "cards \(Brand.name) added to Contacts"))
         }
         guard leftovers.isEmpty else {
             throw ContactRemovalIncomplete(leftovers: leftovers, cardsLeft: cardsLeft)

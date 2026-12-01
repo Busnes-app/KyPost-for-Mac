@@ -90,7 +90,7 @@ Domain.
   the app's sentence); while set, `refresh` sends nothing and no retry or
   connection banner runs. `KyPostApp.appContent` overlays
   `EncryptionSetupRequiredView` on the shell — an overlay, so an open
-  compose sheet survives — with "Open KyPost on the web"
+  compose sheet survives — with "Open Zentri.me Mail on the web" (`Brand.name`)
   (`webmailEncryptionSetupURL`, `<srv>/setup/encryption`) and "Check again".
   `recheckEncryptionSetup` (Check again, iOS `scenePhase` active, macOS
   `didBecomeActive`) makes one inbox request; only success lifts the hold.
@@ -105,7 +105,7 @@ Domain.
   desktop pairing screen.
 - **A pending pairing shows its approval code until the web answers**
   (`PushPairingView.awaitingApprovalContent`): the six digits large, the
-  server it waits on, "Approve this device on the KyPost web page that
+  server it waits on, "Approve this device on the Zentri.me Mail web page that
   showed the code. Check the code matches." and Cancel. Polling runs only
   while that screen is up: Cancel and `onDisappear` both call
   `cancelPairing`, which also ends a registration still in flight, so a
@@ -597,7 +597,7 @@ Domain.
 ## Work Guidance
 
 - About and Support are shared across iOS Settings and the macOS About window.
-  macOS exposes one standard About KyPost app-menu item; it does not duplicate
+  macOS exposes one standard About Zentri.me Mail app-menu item; it does not duplicate
   the surface as a Preferences tab. `AboutView` owns the version, 2026
   Busnes.app copyright, privacy-policy link, embedded MIT license, the
   Acknowledgements link (`AcknowledgementsView`: pushed on iOS, a sheet in

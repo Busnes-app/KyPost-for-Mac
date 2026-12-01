@@ -28,7 +28,7 @@ struct ContactSyncBanner: View {
                 banner(icon: "person.crop.circle.badge.exclamationmark", tint: theme.warning) {
                     Text("""
                     Kept ^[\(withheld) card](inflect: true) in Contacts: removing them would delete more \
-                    than half of the cards KyPost manages at once. If you meant to, delete them in Contacts.
+                    than half of the cards \(Brand.name) manages at once. If you meant to, delete them in Contacts.
                     """)
                     .font(AppFont.ui(12))
                     .foregroundStyle(theme.ink)
@@ -112,8 +112,8 @@ struct ContactSyncBanner: View {
             Button("Cancel", role: .cancel) {}
         } message: {
             Text(viewModel.keptUnsynced > 0
-                ? "^[\(viewModel.keptUnsynced) change](inflect: true) never reached your previous account and will be lost. The cards KyPost added to Contacts are removed too."
-                : "The cards KyPost added to Contacts are removed too. They stay on your previous account's server.")
+                ? "^[\(viewModel.keptUnsynced) change](inflect: true) never reached your previous account and will be lost. The cards \(Brand.name) added to Contacts are removed too."
+                : "The cards \(Brand.name) added to Contacts are removed too. They stay on your previous account's server.")
         }
     }
 
@@ -144,7 +144,7 @@ struct ContactSyncBanner: View {
 /// "Unpair and Remove Contacts", with a warning when that would lose changes.
 enum UnpairContactsNote {
     static func text(unsynced: Int) -> String {
-        let kept = String(localized: "Your contacts stay on this device unless you choose Unpair and Remove Contacts, which also deletes the cards KyPost added to Contacts.")
+        let kept = String(localized: "Your contacts stay on this device unless you choose Unpair and Remove Contacts, which also deletes the cards \(Brand.name) added to Contacts.")
         guard unsynced > 0 else { return kept }
         return kept + " " + String(localized: "\(unsynced) contact changes haven't synced yet and would be lost.")
     }

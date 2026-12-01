@@ -31,6 +31,7 @@
 		927A36E2300148DB0090B7AF /* KyPost.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = KyPost.app; sourceTree = BUILT_PRODUCTS_DIR; };
 		927A36F3300148DC0090B7AF /* KyPost Tests.xctest */ = {isa = PBXFileReference; explicitFileType = wrapper.cfbundle; includeInIndex = 0; path = "KyPost Tests.xctest"; sourceTree = BUILT_PRODUCTS_DIR; };
 		927A36FD300148DC0090B7AF /* KyPost UITests.xctest */ = {isa = PBXFileReference; explicitFileType = wrapper.cfbundle; includeInIndex = 0; path = "KyPost UITests.xctest"; sourceTree = BUILT_PRODUCTS_DIR; };
+		927A3730300148DC0090B7AF /* Brand.xcconfig */ = {isa = PBXFileReference; lastKnownFileType = text.xcconfig; name = Brand.xcconfig; path = Brand/Brand.xcconfig; sourceTree = "<group>"; };
 /* End PBXFileReference section */
 
 /* Begin PBXFileSystemSynchronizedBuildFileExceptionSet section */
@@ -99,6 +100,7 @@
 				927A36F6300148DC0090B7AF /* KyPost Tests */,
 				927A3700300148DC0090B7AF /* KyPost UITests */,
 				927A36E3300148DB0090B7AF /* Products */,
+				927A3730300148DC0090B7AF /* Brand.xcconfig */,
 			);
 			sourceTree = "<group>";
 		};
@@ -311,14 +313,16 @@
 				ENABLE_USER_SELECTED_FILES = readwrite;
 				GENERATE_INFOPLIST_FILE = YES;
 				INFOPLIST_FILE = KyPost/Info.plist;
-				INFOPLIST_KEY_CFBundleDisplayName = KyPost;
+				INFOPLIST_KEY_CFBundleDisplayName = "$(KY_BRAND_NAME)";
+				"INFOPLIST_KEY_CFBundleDisplayName[sdk=iphoneos*]" = "$(KY_BRAND_LAUNCHER_LABEL)";
+				"INFOPLIST_KEY_CFBundleDisplayName[sdk=iphonesimulator*]" = "$(KY_BRAND_LAUNCHER_LABEL)";
 				INFOPLIST_KEY_LSApplicationCategoryType = "public.app-category.business";
-				INFOPLIST_KEY_NSCalendarsWriteOnlyAccessUsageDescription = "KyPost adds an invitation to your calendar only when you tap Add to Calendar. It never reads your calendar.";
-				INFOPLIST_KEY_NSCameraUsageDescription = "KyPost uses the camera to scan QR codes: to pair this device with your server, and to add a contact's encryption key.";
-				INFOPLIST_KEY_NSContactsUsageDescription = "KyPost syncs Apple Contacts with your own KyPost server, so your address book matches on your devices and in KyPost mail. Only after you turn on Sync with Apple Contacts and agree.";
-				INFOPLIST_KEY_NSFaceIDUsageDescription = "KyPost uses Face ID to unlock the app and to release your pairing credential.";
-				INFOPLIST_KEY_NSLocalNetworkUsageDescription = "KyPost connects to your KyPost server when it runs on your local network.";
-				INFOPLIST_KEY_NSPhotoLibraryAddUsageDescription = "KyPost saves an image from an email to your photo library only when you choose Save Image. It never reads your photos.";
+				INFOPLIST_KEY_NSCalendarsWriteOnlyAccessUsageDescription = "$(KY_BRAND_NAME) adds an invitation to your calendar only when you tap Add to Calendar. It never reads your calendar.";
+				INFOPLIST_KEY_NSCameraUsageDescription = "$(KY_BRAND_NAME) uses the camera to scan QR codes: to pair this device with your server, and to add a contact's encryption key.";
+				INFOPLIST_KEY_NSContactsUsageDescription = "$(KY_BRAND_NAME) syncs Apple Contacts with your own $(KY_BRAND_NAME) server, so your address book matches on your devices and on the web. Only after you turn on Sync with Apple Contacts and agree.";
+				INFOPLIST_KEY_NSFaceIDUsageDescription = "$(KY_BRAND_NAME) uses Face ID to unlock the app and to release your pairing credential.";
+				INFOPLIST_KEY_NSLocalNetworkUsageDescription = "$(KY_BRAND_NAME) connects to your mail server when it runs on your local network.";
+				INFOPLIST_KEY_NSPhotoLibraryAddUsageDescription = "$(KY_BRAND_NAME) saves an image from an email to your photo library only when you choose Save Image. It never reads your photos.";
 				"INFOPLIST_KEY_UIApplicationSceneManifest_Generation[sdk=iphoneos*]" = YES;
 				"INFOPLIST_KEY_UIApplicationSceneManifest_Generation[sdk=iphonesimulator*]" = YES;
 				"INFOPLIST_KEY_UIApplicationSupportsIndirectInputEvents[sdk=iphoneos*]" = YES;
@@ -368,14 +372,16 @@
 				ENABLE_USER_SELECTED_FILES = readwrite;
 				GENERATE_INFOPLIST_FILE = YES;
 				INFOPLIST_FILE = KyPost/Info.plist;
-				INFOPLIST_KEY_CFBundleDisplayName = KyPost;
+				INFOPLIST_KEY_CFBundleDisplayName = "$(KY_BRAND_NAME)";
+				"INFOPLIST_KEY_CFBundleDisplayName[sdk=iphoneos*]" = "$(KY_BRAND_LAUNCHER_LABEL)";
+				"INFOPLIST_KEY_CFBundleDisplayName[sdk=iphonesimulator*]" = "$(KY_BRAND_LAUNCHER_LABEL)";
 				INFOPLIST_KEY_LSApplicationCategoryType = "public.app-category.business";
-				INFOPLIST_KEY_NSCalendarsWriteOnlyAccessUsageDescription = "KyPost adds an invitation to your calendar only when you tap Add to Calendar. It never reads your calendar.";
-				INFOPLIST_KEY_NSCameraUsageDescription = "KyPost uses the camera to scan QR codes: to pair this device with your server, and to add a contact's encryption key.";
-				INFOPLIST_KEY_NSContactsUsageDescription = "KyPost syncs Apple Contacts with your own KyPost server, so your address book matches on your devices and in KyPost mail. Only after you turn on Sync with Apple Contacts and agree.";
-				INFOPLIST_KEY_NSFaceIDUsageDescription = "KyPost uses Face ID to unlock the app and to release your pairing credential.";
-				INFOPLIST_KEY_NSLocalNetworkUsageDescription = "KyPost connects to your KyPost server when it runs on your local network.";
-				INFOPLIST_KEY_NSPhotoLibraryAddUsageDescription = "KyPost saves an image from an email to your photo library only when you choose Save Image. It never reads your photos.";
+				INFOPLIST_KEY_NSCalendarsWriteOnlyAccessUsageDescription = "$(KY_BRAND_NAME) adds an invitation to your calendar only when you tap Add to Calendar. It never reads your calendar.";
+				INFOPLIST_KEY_NSCameraUsageDescription = "$(KY_BRAND_NAME) uses the camera to scan QR codes: to pair this device with your server, and to add a contact's encryption key.";
+				INFOPLIST_KEY_NSContactsUsageDescription = "$(KY_BRAND_NAME) syncs Apple Contacts with your own $(KY_BRAND_NAME) server, so your address book matches on your devices and on the web. Only after you turn on Sync with Apple Contacts and agree.";
+				INFOPLIST_KEY_NSFaceIDUsageDescription = "$(KY_BRAND_NAME) uses Face ID to unlock the app and to release your pairing credential.";
+				INFOPLIST_KEY_NSLocalNetworkUsageDescription = "$(KY_BRAND_NAME) connects to your mail server when it runs on your local network.";
+				INFOPLIST_KEY_NSPhotoLibraryAddUsageDescription = "$(KY_BRAND_NAME) saves an image from an email to your photo library only when you choose Save Image. It never reads your photos.";
 				"INFOPLIST_KEY_UIApplicationSceneManifest_Generation[sdk=iphoneos*]" = YES;
 				"INFOPLIST_KEY_UIApplicationSceneManifest_Generation[sdk=iphonesimulator*]" = YES;
 				"INFOPLIST_KEY_UIApplicationSupportsIndirectInputEvents[sdk=iphoneos*]" = YES;
@@ -409,6 +415,7 @@
 		};
 		927A3709300148DC0090B7AF /* Debug */ = {
 			isa = XCBuildConfiguration;
+			baseConfigurationReference = 927A3730300148DC0090B7AF /* Brand.xcconfig */;
 			buildSettings = {
 				ALWAYS_SEARCH_USER_PATHS = NO;
 				ASSETCATALOG_COMPILER_GENERATE_SWIFT_ASSET_SYMBOL_EXTENSIONS = YES;
@@ -473,6 +480,7 @@
 		};
 		927A370A300148DC0090B7AF /* Release */ = {
 			isa = XCBuildConfiguration;
+			baseConfigurationReference = 927A3730300148DC0090B7AF /* Brand.xcconfig */;
 			buildSettings = {
 				ALWAYS_SEARCH_USER_PATHS = NO;
 				ASSETCATALOG_COMPILER_GENERATE_SWIFT_ASSET_SYMBOL_EXTENSIONS = YES;

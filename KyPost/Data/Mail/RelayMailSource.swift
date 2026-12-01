@@ -309,8 +309,8 @@ nonisolated enum KyCalendarAnswer: Equatable, Sendable {
     /// Nothing happened: show this and re-arm the buttons. Never mailed.
     case failed(String)
 
-    static var unreachable: String { String(localized: "KyCalendar could not be reached; try again.") }
-    static var notConfirmed: String { String(localized: "KyCalendar did not confirm the answer; try again.") }
+    static var unreachable: String { String(localized: "\(Brand.calendar) could not be reached; try again.") }
+    static var notConfirmed: String { String(localized: "\(Brand.calendar) did not confirm the answer; try again.") }
 
     /// Matched on status and code together; anything else is shown, not mailed.
     static func from(_ error: Error) -> KyCalendarAnswer {

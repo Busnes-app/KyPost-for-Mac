@@ -37,8 +37,10 @@ nonisolated struct OutgoingEnvelope: Equatable, Sendable {
 }
 
 /// Matches the server's `pgpmail.OuterPlaceholderSubject` so both send paths
-/// look identical on the wire.
-nonisolated let outerPlaceholderSubject = "[Encrypted] Email Sent by KyPost"
+/// look identical on the wire. New mail only: mail already sent keeps
+/// "[Encrypted] Email Sent by KyPost", and nothing here reads the outer subject
+/// back (a decrypted message shows its protected subject).
+nonisolated let outerPlaceholderSubject = Brand.encryptedMailSubject
 
 nonisolated enum PgpMimeWriter {
     private static let crlf = "\r\n"

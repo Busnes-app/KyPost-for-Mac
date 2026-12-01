@@ -313,7 +313,7 @@ final class ComposeViewModel {
         return """
         We don't have a PGP key for \(names). They'll get an email with a one-time link instead.
 
-        To make that work, this message's contents are stored on your KyPost server — unencrypted — for up to 7 days or until the link is opened. Everyone else on this message still gets it encrypted.
+        To make that work, this message's contents are stored on your \(Brand.name) server — unencrypted — for up to 7 days or until the link is opened. Everyone else on this message still gets it encrypted.
         """
     }
 

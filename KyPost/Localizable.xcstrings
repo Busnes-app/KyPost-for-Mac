@@ -4,28 +4,28 @@
     "Finish encryption setup" : {
 
     },
-    "Finish email encryption setup in KyPost on the web, then come back." : {
+    "Finish email encryption setup in %@ on the web, then come back." : {
 
     },
-    "Open KyPost on the web" : {
+    "Open %@ on the web" : {
 
     },
-    "Answered through KyCalendar." : {
+    "Answered through %@." : {
 
     },
     "The event changed since this invitation. Reload it and answer again." : {
 
     },
-    "KyCalendar could not be reached; try again." : {
+    "%@ could not be reached; try again." : {
 
     },
-    "KyCalendar did not confirm the answer; try again." : {
+    "%@ did not confirm the answer; try again." : {
 
     },
-    "KyCalendar has no event for this invitation, so your answer goes to %@ as an unencrypted, unsigned email." : {
+    "%@ has no event for this invitation, so your answer goes to %@ as an unencrypted, unsigned email." : {
 
     },
-    "KyCalendar is not in use for this mailbox, so your answer goes to %@ as an unencrypted, unsigned email." : {
+    "%@ is not in use for this mailbox, so your answer goes to %@ as an unencrypted, unsigned email." : {
 
     },
     "You answer \"%@\" as %@. The organizer's calendar can't read an encrypted reply. The reply carries your answer, your address and the event's ID." : {
@@ -202,7 +202,7 @@
     "Add to Calendar" : {
 
     },
-    "Used only on this device. Your web signature is set in KyPost on the web. Plain text. %lld/%lld" : {
+    "Used only on this device. Your web signature is set in %@ on the web. Plain text. %lld/%lld" : {
 
     },
     "Added to %@." : {
@@ -238,16 +238,16 @@
     "Hand off to your calendar?" : {
 
     },
-    "Hostile Location Protection is on. Your calendar will store this event outside KyPost, where a wipe can't remove it." : {
+    "Hostile Location Protection is on. Your calendar will store this event outside %@, where a wipe can't remove it." : {
 
     },
-    "It has not been sent, and KyPost keeps no copy." : {
+    "It has not been sent, and %@ keeps no copy." : {
 
     },
     "Keep editing" : {
 
     },
-    "KyPost can't add events without calendar access. Allow it in Settings → Privacy & Security → Calendars." : {
+    "%@ can't add events without calendar access. Allow it in Settings → Privacy & Security → Calendars." : {
 
     },
     "Maybe" : {
@@ -259,13 +259,13 @@
     "%lld Failed Attempts" : {
 
     },
-    "%lld wrong attempts in a row erase the pairing and everything KyPost has stored on this device. Your mail stays on your server." : {
+    "%lld wrong attempts in a row erase the pairing and everything %@ has stored on this device. Your mail stays on your server." : {
 
     },
     "(no subject)" : {
 
     },
-    "8 to 12 digits. After %lld wrong attempts in a row, KyPost erases the pairing and everything it has stored on this device. Your mail stays on your server." : {
+    "8 to 12 digits. After %lld wrong attempts in a row, %@ erases the pairing and everything it has stored on this device. Your mail stays on your server." : {
 
     },
     "8 to 12 digits. Wrong attempts add a wait but never erase this device (Erase Data After: Never)." : {
@@ -316,7 +316,7 @@
     "History" : {
 
     },
-    "Hostile Location Protection is on: history is kept in memory and cleared when KyPost quits." : {
+    "Hostile Location Protection is on: history is kept in memory and cleared when %@ quits." : {
 
     },
     "Immediately" : {
@@ -325,7 +325,7 @@
     "In Pull mode this Mac checks for notifications every 90 seconds while running. In Push mode it checks the server itself if no push has arrived for three hours." : {
 
     },
-    "KyPost could not finish erasing this device. Notification history is unavailable until it is erased." : {
+    "%@ could not finish erasing this device. Notification history is unavailable until it is erased." : {
 
     },
     "Last checked" : {
@@ -334,7 +334,7 @@
     "Latest Notification" : {
 
     },
-    "Lengthen the delay before KyPost locks" : {
+    "Lengthen the delay before %@ locks" : {
 
     },
     "Lock" : {
@@ -376,7 +376,7 @@
     "Your server didn't send this as a calendar reply. The organizer got a plain email; update your server." : {
 
     },
-    "Open KyPost to review this sign-in." : {
+    "Open %@ to review this sign-in." : {
 
     },
     "Read" : {
@@ -409,10 +409,10 @@
     "The last %lld notifications on this device." : {
 
     },
-    "Unlock KyPost to see notification history." : {
+    "Unlock %@ to see notification history." : {
 
     },
-    "Unlocks with Face ID, Touch ID, or this device's passcode. KyPost locks when it goes to the background (iOS) or the screen locks (Mac), after the delay chosen above. Choosing a longer delay asks you to authenticate." : {
+    "Unlocks with Face ID, Touch ID, or this device's passcode. %@ locks when it goes to the background (iOS) or the screen locks (Mac), after the delay chosen above. Choosing a longer delay asks you to authenticate." : {
 
     },
     "vCard 3.0 (older apps)" : {
@@ -489,8 +489,8 @@
       "comment" : "A section in the settings view that shows app information.",
       "isCommentAutoGenerated" : true
     },
-    "About KyPost" : {
-      "comment" : "The name of the \"About KyPost\" window.",
+    "About %@" : {
+      "comment" : "The name of the \"About the app\" window.",
       "isCommentAutoGenerated" : true
     },
     "Acknowledgements" : {
@@ -555,7 +555,7 @@
       "comment" : "A section that lets you set or clear your birthday.",
       "isCommentAutoGenerated" : true
     },
-    "Blocks background mail checks and MFA approvals until you open and unlock KyPost. On iPhone this covers all background delivery; on a Mac it applies while the screen is locked. Requires Require Unlock to Open." : {
+    "Blocks background mail checks and MFA approvals until you open and unlock %@. On iPhone this covers all background delivery; on a Mac it applies while the screen is locked. Requires Require Unlock to Open." : {
 
     },
     "Bold" : {
@@ -573,7 +573,7 @@
       "comment" : "A message displayed when the camera is unavailable,",
       "isCommentAutoGenerated" : true
     },
-    "Can't unlock? Resetting removes this device's pairing and everything KyPost has cached here. Your mail stays on your server." : {
+    "Can't unlock? Resetting removes this device's pairing and everything %@ has cached here. Your mail stays on your server." : {
 
     },
     "Cancel" : {
@@ -659,14 +659,14 @@
       "comment" : "A screen that lists contacts.",
       "isCommentAutoGenerated" : true
     },
-    "Contacts access is denied for KyPost." : {
+    "Contacts access is denied for %@." : {
       "comment" : "A message displayed when the user has denied access to their contacts.",
       "isCommentAutoGenerated" : true
     },
-    "Contacts sync both ways with your KyPost server. Contacts you add here are uploaded, and contacts from the server appear here. Your server is the only place they go." : {
+    "Contacts sync both ways with your %@ server. Contacts you add here are uploaded, and contacts from the server appear here. Your server is the only place they go." : {
 
     },
-    "Contacts sync both ways: new cards you add in Apple Contacts are imported, matching contacts (same email) are linked instead of duplicated, and only cards created or imported by KyPost are ever updated or removed." : {
+    "Contacts sync both ways: new cards you add in Apple Contacts are imported, matching contacts (same email) are linked instead of duplicated, and only cards created or imported by %@ are ever updated or removed." : {
       "comment" : "A description of how contacts are synced between the app and Apple.",
       "isCommentAutoGenerated" : true
     },
@@ -675,7 +675,7 @@
       "isCommentAutoGenerated" : true
     },
     "Copyright © 2026 Busnes.app" : {
-      "comment" : "Copyright information for KyPost.",
+      "comment" : "Copyright information for the app.",
       "isCommentAutoGenerated" : true
     },
     "Could not remove: %@" : {
@@ -873,7 +873,7 @@
     "Has a PGP key" : {
 
     },
-    "Have them scan this in KyPost to add your public key." : {
+    "Have them scan this in %@ to add your public key." : {
       "comment" : "A description of how to add a PGP key to a user.",
       "isCommentAutoGenerated" : true
     },
@@ -888,10 +888,10 @@
       "comment" : "A placeholder for a PGP key QR code link.",
       "isCommentAutoGenerated" : true
     },
-    "Important: this removes files, it does not overwrite them. Someone with forensic tools and physical possession of an unlocked device may still recover data that was cached before you turned this on. Turn it on before you have anything worth finding, not after.\n\nWhile on, KyPost keeps no mail, contacts, or attachments on this device — everything reloads from your server. Requires Require Unlock to Open.\n\nAlso still on this device: attachment previews use temporary storage briefly while open; new-mail notifications you've already received stay in Notification Center; and if \"Sync with Apple Contacts\" is on, your contacts remain in the system Contacts app until you turn that off and remove them." : {
+    "Important: this removes files, it does not overwrite them. Someone with forensic tools and physical possession of an unlocked device may still recover data that was cached before you turned this on. Turn it on before you have anything worth finding, not after.\n\nWhile on, %@ keeps no mail, contacts, or attachments on this device — everything reloads from your server. Requires Require Unlock to Open.\n\nAlso still on this device: attachment previews use temporary storage briefly while open; new-mail notifications you've already received stay in Notification Center; and if \"Sync with Apple Contacts\" is on, your contacts remain in the system Contacts app until you turn that off and remove them." : {
 
     },
-    "In your browser, open KyPost and go to Settings → Security → Devices, choose “Set up a device”, and type this code:" : {
+    "In your browser, open %@ and go to Settings → Security → Devices, choose “Set up a device”, and type this code:" : {
 
     },
     "Inbox" : {
@@ -932,16 +932,13 @@
       "comment" : "A section in the settings view that allows the user to configure keywords.",
       "isCommentAutoGenerated" : true
     },
-    "KyPost" : {
+    "%@ erased what it could from this device and could not finish. Some data may still be here, so the app will not open. Delete %@ and install it again to clear it." : {
 
     },
-    "KyPost erased what it could from this device and could not finish. Some data may still be here, so the app will not open. Delete KyPost and install it again to clear it." : {
-
-    },
-    "KyPost includes the software listed here. Each is used under the licence shown with it." : {
+    "%@ includes the software listed here. Each is used under the licence shown with it." : {
       "comment" : "Footer of the Acknowledgements list."
     },
-    "KyPost is locked" : {
+    "%@ is locked" : {
       "comment" : "A title displayed in the unlock view.",
       "isCommentAutoGenerated" : true
     },
@@ -1027,7 +1024,7 @@
       "comment" : "A keyboard shortcut to create a new email.",
       "isCommentAutoGenerated" : true
     },
-    "New mail — unlock KyPost to read it" : {
+    "New mail — unlock %@ to read it" : {
 
     },
     "New PIN" : {
@@ -1036,7 +1033,7 @@
     "New Subfolder…" : {
 
     },
-    "New-mail notifications and MFA approval requests will only be delivered after you open and unlock KyPost." : {
+    "New-mail notifications and MFA approval requests will only be delivered after you open and unlock %@." : {
       "comment" : "A message displayed in a confirmation dialog.",
       "isCommentAutoGenerated" : true
     },
@@ -1118,11 +1115,11 @@
     "Pair this device first." : {
 
     },
-    "Pair this device with your KyPost account to load mail." : {
-      "comment" : "A button to pair a device with a KyPost account.",
+    "Pair this device with your %@ account to load mail." : {
+      "comment" : "A button to pair a device with a the app account.",
       "isCommentAutoGenerated" : true
     },
-    "Pair this Mac with your KyPost account to load mail." : {
+    "Pair this Mac with your %@ account to load mail." : {
 
     },
     "Pair This Mac…" : {
@@ -1206,14 +1203,14 @@
       "comment" : "A description of a PGP key.",
       "isCommentAutoGenerated" : true
     },
-    "Push always sends the sender and subject through Apple's push service and your KyPost relay — even with this on. For zero metadata leakage, switch this device to Pull mode on your server's Notifications page." : {
+    "Push always sends the sender and subject through Apple's push service and your %@ relay — even with this on. For zero metadata leakage, switch this device to Pull mode on your server's Notifications page." : {
 
     },
     "Re-export Missing Contacts" : {
-      "comment" : "A button that re-exports contacts that have not been exported by KyPost.",
+      "comment" : "A button that re-exports contacts that have not been exported by the app.",
       "isCommentAutoGenerated" : true
     },
-    "Re-export recreates cards that were removed from Apple Contacts outside KyPost." : {
+    "Re-export recreates cards that were removed from Apple Contacts outside %@." : {
 
     },
     "Re-pair Device" : {
@@ -1269,7 +1266,7 @@
     "Remove PIN" : {
 
     },
-    "Remove the KyPost PIN" : {
+    "Remove the %@ PIN" : {
 
     },
     "Remove this device's pairing" : {
@@ -1308,7 +1305,7 @@
       "isCommentAutoGenerated" : true
     },
     "Require Unlock for Delivery" : {
-      "comment" : "A button that enables delivery of new-mail notifications and MFA approvals only after unlocking KyPost.",
+      "comment" : "A button that enables delivery of new-mail notifications and MFA approvals only after unlocking the app.",
       "isCommentAutoGenerated" : true
     },
     "Require unlock for notifications & MFA" : {
@@ -1316,13 +1313,13 @@
       "isCommentAutoGenerated" : true
     },
     "Require Unlock to Open" : {
-      "comment" : "A toggle that enables or disables the ability to unlock KyPost.",
+      "comment" : "A toggle that enables or disables the ability to unlock the app.",
       "isCommentAutoGenerated" : true
     },
-    "Reset KyPost on This Device" : {
+    "Reset %@ on This Device" : {
 
     },
-    "Reset KyPost on this device?" : {
+    "Reset %@ on this device?" : {
 
     },
     "Save" : {
@@ -1468,7 +1465,7 @@
 
     },
     "Sync with Apple Contacts" : {
-      "comment" : "A toggle that lets the user enable or disable syncing their contacts with KyPost.",
+      "comment" : "A toggle that lets the user enable or disable syncing their contacts with the app.",
       "isCommentAutoGenerated" : true
     },
     "Tap the number shown in the browser you are signing in from." : {
@@ -1490,7 +1487,7 @@
     "The server reported no change." : {
 
     },
-    "The server sent more data than KyPost will accept for this request." : {
+    "The server sent more data than %@ will accept for this request." : {
 
     },
     "The server's security certificate changed and no longer matches this pairing. If you rotated your server's certificate, remove the pairing in Settings → Connection and re-pair; otherwise the connection may be intercepted." : {
@@ -1596,7 +1593,7 @@
       "comment" : "A button that unlocks the app.",
       "isCommentAutoGenerated" : true
     },
-    "Unlock KyPost" : {
+    "Unlock %@" : {
       "comment" : "Title of the unlock prompt.",
       "isCommentAutoGenerated" : true
     },

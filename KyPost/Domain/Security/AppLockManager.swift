@@ -453,7 +453,7 @@ final class AppLockManager {
 
     private func performUnlock() async -> Bool {
         let (outcome, context) = await authenticator.authenticateForUnlock(
-            reason: String(localized: "Unlock KyPost")
+            reason: String(localized: "Unlock \(Brand.name)")
         )
         switch outcome {
         case .success:

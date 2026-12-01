@@ -65,7 +65,7 @@ struct EmailListRow: View {
             deviceIsEnrolled: deviceIsEnrolled
         ) ?? email.subject
         if isPhishing {
-            base = "Suspected impersonation of KyPost: \(base)"
+            base = "Suspected impersonation of \(Brand.name): \(base)"
         }
         return email.hasAttachments ? "\(base), has attachments" : base
     }

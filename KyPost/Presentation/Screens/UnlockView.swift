@@ -48,7 +48,7 @@ struct UnlockView: View {
             Image(systemName: "lock.fill")
                 .font(.system(size: 42))
                 .foregroundStyle(theme.accent)
-            Text("KyPost is locked")
+            Text("\(Brand.name) is locked")
                 .font(AppFont.ui(17, weight: .semibold))
                 .foregroundStyle(theme.inkStrong)
             if manager.hasPin {
@@ -72,12 +72,12 @@ struct UnlockView: View {
             // setting that turns the lock off lives behind the lock.
             if manager.shouldOfferReset || resetIsIncomplete {
                 VStack(spacing: 8) {
-                    Text("Can't unlock? Resetting removes this device's pairing and everything KyPost has cached here. Your mail stays on your server.")
+                    Text("Can't unlock? Resetting removes this device's pairing and everything \(Brand.name) has cached here. Your mail stays on your server.")
                         .font(AppFont.ui(13))
                         .foregroundStyle(theme.secondaryInk)
                         .multilineTextAlignment(.center)
                         .frame(maxWidth: 360)
-                    Button("Reset KyPost on This Device") {
+                    Button("Reset \(Brand.name) on This Device") {
                         resetConfirmationShown = true
                     }
                     .buttonStyle(.bordered)
@@ -90,7 +90,7 @@ struct UnlockView: View {
             // A reset that could not finish rebuilds the app still locked, so
             // this screen is where the user learns it and can press Reset again.
             if resetIsIncomplete, case .incomplete(let steps, _) = AppEnvironment.shared.wipeNotice {
-                StatusText("The reset could not remove everything (\(steps.joined(separator: ", "))), so KyPost is still locked. Reset again to retry.", kind: .danger)
+                StatusText("The reset could not remove everything (\(steps.joined(separator: ", "))), so \(Brand.name) is still locked. Reset again to retry.", kind: .danger)
                     .multilineTextAlignment(.center)
                     .frame(maxWidth: 360)
             }
@@ -99,14 +99,14 @@ struct UnlockView: View {
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         .background(theme.bg)
         .confirmationDialog(
-            "Reset KyPost on this device?",
+            "Reset \(Brand.name) on this device?",
             isPresented: $resetConfirmationShown,
             titleVisibility: .visible
         ) {
             Button("Erase & Unpair", role: .destructive) { reset() }
             Button("Cancel", role: .cancel) {}
         } message: {
-            Text("Removes the pairing, the app lock, all cached mail, contacts, photos, attachments, and drafts, and the cards KyPost added to Contacts. You'll need to pair this device again from the web app.")
+            Text("Removes the pairing, the app lock, all cached mail, contacts, photos, attachments, and drafts, and the cards \(Brand.name) added to Contacts. You'll need to pair this device again from the web app.")
         }
         .onChange(of: isKeyWindow, initial: true) { _, isKey in
             // Only without a PIN. See the file header.
@@ -194,13 +194,13 @@ struct UnlockView: View {
             pinStatus = "There is no PIN set on this device."
         case .gatedSecretUnavailable:
             pinStatus = """
-                Your PIN was correct, but KyPost couldn't read the credential it \
+                Your PIN was correct, but \(Brand.name) couldn't read the credential it \
                 needs to reach your server, so it stayed locked. Try again and \
                 allow the authentication prompt.
                 """
         case .verifierUnavailable:
             pinStatus = """
-                KyPost can't check your PIN on this device right now — the key that \
+                \(Brand.name) can't check your PIN on this device right now — the key that \
                 protects it is unavailable. This does not mean the PIN is wrong. \
                 Restart, and use Reset below if it keeps happening.
                 """

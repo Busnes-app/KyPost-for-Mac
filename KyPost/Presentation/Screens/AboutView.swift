@@ -40,10 +40,13 @@ struct AboutView: View {
                     .clipShape(RoundedRectangle(cornerRadius: 16))
 
                 VStack(spacing: 5) {
-                    Text("KyPost")
+                    Text(Brand.name)
                         .font(.system(size: 28, weight: .bold, design: .rounded))
                         .foregroundStyle(theme.inkStrong)
                     Text("Version ") + Text(version) + Text("  ·  Copyright © 2026 Busnes.app")
+                        .font(AppFont.ui(12))
+                        .foregroundStyle(theme.secondaryInk)
+                    Text(Brand.technologyLine)
                         .font(AppFont.ui(12))
                         .foregroundStyle(theme.secondaryInk)
                 }
@@ -95,9 +98,11 @@ struct AboutView: View {
     #else
     private var mobileBody: some View {
         Form {
-            Section("KyPost") {
+            Section(Brand.name) {
                 LabeledContent("Version", value: version)
                 Text("Copyright © 2026 Busnes.app")
+                    .foregroundStyle(theme.secondaryInk)
+                Text(Brand.technologyLine)
                     .foregroundStyle(theme.secondaryInk)
             }
             .listRowBackground(theme.panel)

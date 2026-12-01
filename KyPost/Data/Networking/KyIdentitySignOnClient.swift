@@ -35,7 +35,7 @@ final class KyIdentitySignOnClient: Sendable {
     static let maxOkBytes = 64 * 1024
     static let maxRefusalChars = 200
     static let timeout: Duration = .seconds(15)
-    static let refused = "KyIdentity sign-in was refused"
+    static let refused = "\(Brand.account) sign-in was refused"
 
     private let transport: Transport
 
@@ -76,7 +76,7 @@ final class KyIdentitySignOnClient: Sendable {
     // MARK: Pure mapping (tested directly)
 
     static func mapConfig(code: Int, body: Data) -> SignOnConfigResult {
-        let notSignOn = "This server does not use KyIdentity sign-in"
+        let notSignOn = "This server does not use \(Brand.account) sign-in"
         if code == 404 { return .unavailable(notSignOn) }
         if code != 200 { return .unavailable("Could not read the server's sign-in settings (\(code))") }
         guard let json = (try? JSONSerialization.jsonObject(with: body.prefix(maxOkBytes))) as? [String: Any] else {
@@ -102,7 +102,7 @@ final class KyIdentitySignOnClient: Sendable {
             let message = switch code {
             case 403: refusalText(raw)
             case 429: "Too many attempts. Try again later"
-            case 503: "\(host) is not set up for KyIdentity sign-in or pairing"
+            case 503: "\(host) is not set up for \(Brand.account) sign-in or pairing"
             default: "Could not sign in to \(host) (\(code))"
             }
             return .failure(message)

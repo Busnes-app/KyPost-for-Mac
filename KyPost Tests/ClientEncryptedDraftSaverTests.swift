@@ -122,7 +122,7 @@ private func outerHeaders(_ message: String) -> [String] {
         #expect(headers.contains("To: a@example.com, b@example.com"))
         #expect(!headers.contains { $0.hasPrefix("Cc:") || $0.hasPrefix("Bcc:") })
         #expect(headers.contains("Subject: \(outerPlaceholderSubject)"))
-        #expect(outerPlaceholderSubject == "[Encrypted] Email Sent by KyPost")
+        #expect(outerPlaceholderSubject == "[Encrypted] Email sent by Zentri.me Mail")
         #expect(saved.pgpDraft.contains("multipart/encrypted"))
         #expect(saved.pgpDraft.contains(armoredCiphertext))
     }

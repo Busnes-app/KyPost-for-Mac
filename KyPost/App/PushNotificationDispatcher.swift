@@ -152,10 +152,10 @@ final class PushNotificationDispatcher: NSObject {
 
         let content = UNMutableNotificationContent()
         content.title = redact
-            ? String(localized: "KyPost")
+            ? Brand.name
             : notification.senderName
         content.body = redact
-            ? String(localized: "New mail — unlock KyPost to read it")
+            ? String(localized: "New mail — unlock \(Brand.name) to read it")
             : notification.emailSubject
         content.sound = .default
         content.categoryIdentifier = Self.mailCategoryId
@@ -199,7 +199,7 @@ extension PushNotificationDispatcher {
         guard !SingletonGraph.shared.securityWipe.blockedByAbandonedWipe else { return }
         let content = UNMutableNotificationContent()
         content.title = String(localized: "Sign-in approval requested")
-        content.body = String(localized: "Open KyPost to review this sign-in.")
+        content.body = String(localized: "Open \(Brand.name) to review this sign-in.")
         content.sound = .default
         content.categoryIdentifier = Self.mfaCategoryId
         content.userInfo = Self.mfaUserInfo(from: userInfo)

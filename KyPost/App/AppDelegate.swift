@@ -602,10 +602,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         alert.alertStyle = .warning
         if count == 1 {
             alert.messageText = String(localized: "Discard this message?")
-            alert.informativeText = String(localized: "It has not been sent, and KyPost keeps no copy.")
+            alert.informativeText = String(localized: "It has not been sent, and \(Brand.name) keeps no copy.")
         } else {
             alert.messageText = String(localized: "Discard \(count) unsent messages?")
-            alert.informativeText = String(localized: "They have not been sent, and KyPost keeps no copy.")
+            alert.informativeText = String(localized: "They have not been sent, and \(Brand.name) keeps no copy.")
         }
         // Keep editing is the default, as in the compose window.
         alert.addButton(withTitle: String(localized: "Keep editing"))

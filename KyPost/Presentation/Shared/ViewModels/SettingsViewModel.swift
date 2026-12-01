@@ -301,7 +301,7 @@ final class SettingsViewModel {
 
         // Previously-denied permission returns false here without prompting.
         guard await pushNotificationDispatcher.requestAuthorization() else {
-            statusMessage = "Notifications are turned off for KyPost — allow them under "
+            statusMessage = "Notifications are turned off for \(Brand.name) — allow them under "
                 + "System Settings > Notifications, then try again."
             return
         }
@@ -372,7 +372,7 @@ final class SettingsViewModel {
         if exportContactsToSystem, let server = contactSyncServer {
             return String(localized: "On. Contacts are sent to \(server).")
         }
-        return String(localized: "Off. Turn on to send this \(ContactSyncDisclosure.thisDevice)'s contacts to your KyPost server.")
+        return String(localized: "Off. Turn on to send this \(ContactSyncDisclosure.thisDevice)'s contacts to your \(Brand.name) server.")
     }
 
     func refreshContactsExportState() {
@@ -423,7 +423,7 @@ final class SettingsViewModel {
 
     private func askToSyncContacts() {
         guard let relay = contactSyncRelay else {
-            statusMessage = String(localized: "Pair with your KyPost server first. Contact sync sends your contacts to that server.")
+            statusMessage = String(localized: "Pair with your \(Brand.name) server first. Contact sync sends your contacts to that server.")
             return
         }
         contactSyncDisclosure = ContactSyncDisclosure(relay: relay)
@@ -447,7 +447,7 @@ final class SettingsViewModel {
         systemContactsExporter.resetImportBaseline()
         guard await systemContactsExporter.requestAccessIfNeeded() else {
             contactsExportDenied = true
-            statusMessage = "Contacts access is denied. Allow KyPost under "
+            statusMessage = "Contacts access is denied. Allow \(Brand.name) under "
                 + "System Settings > Privacy & Security > Contacts."
             return
         }
@@ -460,8 +460,8 @@ final class SettingsViewModel {
     }
 
     var stopContactSyncMessage: String {
-        let server = contactSyncServer ?? String(localized: "your KyPost server")
-        return String(localized: "KyPost stops syncing this \(ContactSyncDisclosure.thisDevice)'s contacts with \(server). Cards in Apple Contacts stay; Remove Exported Contacts deletes the ones KyPost added. Contacts already on your server stay there until you delete them.")
+        let server = contactSyncServer ?? String(localized: "your \(Brand.name) server")
+        return String(localized: "\(Brand.name) stops syncing this \(ContactSyncDisclosure.thisDevice)'s contacts with \(server). Cards in Apple Contacts stay; Remove Exported Contacts deletes the ones \(Brand.name) added. Contacts already on your server stay there until you delete them.")
     }
 
     /// Turn off, confirmed: consent is forgotten and nothing more is read

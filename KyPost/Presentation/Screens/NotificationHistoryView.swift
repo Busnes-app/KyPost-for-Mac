@@ -36,14 +36,14 @@ struct NotificationHistorySections: View {
             historySection
         case .locked:
             Section {
-                Text("Unlock KyPost to see notification history.")
+                Text("Unlock \(Brand.name) to see notification history.")
                     .foregroundStyle(.secondary)
             }
         case .blockedByAbandonedWipe:
             // This scene (macOS Settings) sits outside the main window's
             // recovery screen, so it must refuse on its own.
             Section {
-                Text("KyPost could not finish erasing this device. Notification history is unavailable until it is erased.")
+                Text("\(Brand.name) could not finish erasing this device. Notification history is unavailable until it is erased.")
                     .foregroundStyle(.secondary)
             }
         }
@@ -93,7 +93,7 @@ struct NotificationHistorySections: View {
             Text("History")
         } footer: {
             if memoryOnly {
-                Text("Hostile Location Protection is on: history is kept in memory and cleared when KyPost quits.")
+                Text("Hostile Location Protection is on: history is kept in memory and cleared when \(Brand.name) quits.")
             } else {
                 Text("The last \(PushNotificationDAO.historyLimit) notifications on this device.")
             }

@@ -68,21 +68,21 @@ struct ContactSyncDisclosure: Equatable, Identifiable {
         self.device = device
     }
 
-    static let title = String(localized: "Send your contacts to your KyPost server?")
+    static let title = String(localized: "Send your contacts to your \(Brand.name) server?")
 
     var lead: String {
-        String(localized: "KyPost syncs your contacts with your KyPost server at \(server), so your address book stays the same on your other devices and in KyPost mail.")
+        String(localized: "\(Brand.name) syncs your contacts with your \(Brand.name) server at \(server), so your address book stays the same on your other devices and on the web.")
     }
 
     var parts: [Part] {
         [
             Part(
                 title: String(localized: "What is sent"),
-                body: String(localized: "Contacts you add or change in KyPost. With Sync with Apple Contacts on, also cards you add in Apple Contacts on this \(device) after you agree: name, email addresses, phone numbers, postal addresses, birthday, company and the other details on the card. Cards already in Apple Contacts are not sent. Your KyPost contacts are also copied into Apple Contacts, where other apps with contacts access can read them.")
+                body: String(localized: "Contacts you add or change in \(Brand.name). With Sync with Apple Contacts on, also cards you add in Apple Contacts on this \(device) after you agree: name, email addresses, phone numbers, postal addresses, birthday, company and the other details on the card. Cards already in Apple Contacts are not sent. Your \(Brand.name) contacts are also copied into Apple Contacts, where other apps with contacts access can read them.")
             ),
             Part(
                 title: String(localized: "Where"),
-                body: String(localized: "Only to your server at \(server). The KyPost developer never receives them. The server stores them unencrypted, so whoever runs it can read them.")
+                body: String(localized: "Only to your server at \(server). The \(Brand.name) developer never receives them. The server stores them unencrypted, so whoever runs it can read them.")
             ),
             Part(
                 title: String(localized: "How they are used"),

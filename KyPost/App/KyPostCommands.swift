@@ -30,7 +30,7 @@ struct KyPostCommands: Commands {
 
     var body: some Commands {
         CommandGroup(replacing: .appInfo) {
-            Button("About KyPost") {
+            Button("About \(Brand.name)") {
                 openWindow(id: "about")
             }
         }

@@ -4,6 +4,15 @@
 
 ### Added
 
+- **KyPost is now Zentri.me Mail.** The menu bar, About window, permission
+  prompts, notifications and in-app text say "Zentri.me Mail"; on iPhone and
+  iPad the Home Screen label is "Mail". KyCalendar, KyIdentity and KyAuth are
+  named Zentri.me Calendar, Zentri.me Account and Zentri.me Auth. New
+  client-encrypted mail goes out as "[Encrypted] Email sent by Zentri.me
+  Mail"; mail already sent as "[Encrypted] Email Sent by KyPost" reads the
+  same. The bundle ID, keychain, pairing links (`kypost://`), app file name
+  and stored data are unchanged, so nothing needs pairing again.
+
 - **Post-quantum enrollment and mail reads.** New enrollments use X-Wing HPKE
   v6 and SAS v2. The X-Wing seed is wrapped by a Secure Enclave key under
   user presence, with no software fallback on a device; existing P-256 enrollments

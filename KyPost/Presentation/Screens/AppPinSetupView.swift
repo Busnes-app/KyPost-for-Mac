@@ -29,7 +29,7 @@ struct AppPinSetupView: View {
 
     private var consequence: String {
         if let attempts = manager.wipeThresholdSetting.attempts {
-            return String(localized: "8 to 12 digits. After \(attempts) wrong attempts in a row, KyPost erases the pairing and everything it has stored on this device. Your mail stays on your server.")
+            return String(localized: "8 to 12 digits. After \(attempts) wrong attempts in a row, \(Brand.name) erases the pairing and everything it has stored on this device. Your mail stays on your server.")
         }
         return String(localized: "8 to 12 digits. Wrong attempts add a wait but never erase this device (Erase Data After: Never).")
     }
@@ -103,11 +103,11 @@ struct AppPinSetupView: View {
                     // Not reachable from here — this path never unlocks — but
                     // the switch is exhaustive so a new outcome is a compile
                     // error rather than a silent fall-through to "incorrect".
-                    message = "KyPost couldn't complete that check. Try again."
+                    message = "\(Brand.name) couldn't complete that check. Try again."
                     return
                 case .verifierUnavailable:
                     message = """
-                        KyPost can't check your current PIN right now — the key that \
+                        \(Brand.name) can't check your current PIN right now — the key that \
                         protects it is unavailable. This does not mean it is wrong.
                         """
                     return

@@ -392,6 +392,7 @@ private func expectRelayAccepts(_ ics: String) {
         #expect(lines.contains("DTSTAMP:20261010T080910Z"))
         #expect(lines.contains("ORGANIZER:mailto:boss@example.com"))
         #expect(lines.contains("ATTENDEE;PARTSTAT=ACCEPTED:mailto:alias@example.com"))
+        #expect(lines.contains("PRODID:-//KyPost//Apple//EN"))  // An identifier: stays Ky after the rename.
         #expect(!lines.contains { $0.hasPrefix("RECURRENCE-ID") })
         #expect(draft.to == "boss@example.com")
         #expect(draft.subject == "Accepted: Quarterly planning")
@@ -694,7 +695,7 @@ private func expectRelayAccepts(_ ics: String) {
 
         await subject.requestRsvp(.accepted, senderEmail: "boss@example.com")
         let pending = try #require(subject.pendingRsvp)
-        #expect(pending.message.hasPrefix("KyCalendar is not in use for this mailbox, so your answer goes to boss@example.com as an unencrypted, unsigned email."))
+        #expect(pending.message.hasPrefix("\(Brand.calendar) is not in use for this mailbox, so your answer goes to boss@example.com as an unencrypted, unsigned email."))
         #expect(!pending.message.contains("not the sender"))
         // A second tap while the first is pending offers nothing.
         #expect(!subject.canAnswer)
@@ -905,15 +906,15 @@ private func expectRelayAccepts(_ ics: String) {
         #expect(requests.value == [RelayCalendarRsvpRequest(messageId: "n1:42", mailbox: "", index: 0, partstat: "TENTATIVE")])
         #expect(subject.pendingRsvp == nil)
         #expect(sent.value.isEmpty)
-        #expect(subject.rsvpMessage == "Answered through KyCalendar.")
+        #expect(subject.rsvpMessage == "Answered through \(Brand.calendar).")
         #expect(!subject.canAnswer)
     }
 
     /// `kycalendar_off` and `no_event` fall back to mail, each saying why,
     /// and only after the confirmation.
     @Test(arguments: [
-        (false, "KyCalendar is not in use for this mailbox, so your answer goes to boss@example.com as an unencrypted, unsigned email."),
-        (true, "KyCalendar has no event for this invitation, so your answer goes to boss@example.com as an unencrypted, unsigned email."),
+        (false, "\(Brand.calendar) is not in use for this mailbox, so your answer goes to boss@example.com as an unencrypted, unsigned email."),
+        (true, "\(Brand.calendar) has no event for this invitation, so your answer goes to boss@example.com as an unencrypted, unsigned email."),
     ])
     func kyCalendarOffOrNoEventMailsAfterTheConfirmation(_ noEvent: Bool, _ lead: String) async throws {
         let sent = Box<[CalendarReplyDraft]>([])

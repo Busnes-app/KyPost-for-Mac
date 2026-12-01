@@ -81,9 +81,9 @@ struct ManualRecoveryView: View {
 
     private static var contactsAdvice: String {
 #if os(macOS)
-        String(localized: "To remove the cards KyPost added to Contacts, allow KyPost to access Contacts in System Settings → Privacy & Security → Contacts, then Try Again. KyPost needs that access to remove them, or to confirm they are gone.")
+        String(localized: "To remove the cards \(Brand.name) added to Contacts, allow \(Brand.name) to access Contacts in System Settings → Privacy & Security → Contacts, then Try Again. \(Brand.name) needs that access to remove them, or to confirm they are gone.")
 #else
-        String(localized: "To remove the cards KyPost added to Contacts, allow KyPost to access Contacts in Settings → Privacy & Security → Contacts, then Try Again. KyPost needs that access to remove them, or to confirm they are gone.")
+        String(localized: "To remove the cards \(Brand.name) added to Contacts, allow \(Brand.name) to access Contacts in Settings → Privacy & Security → Contacts, then Try Again. \(Brand.name) needs that access to remove them, or to confirm they are gone.")
 #endif
     }
 
@@ -91,9 +91,9 @@ struct ManualRecoveryView: View {
 #if os(macOS)
         // Deleting the app from Applications leaves its container, and the
         // wipe's markers in it, so reinstalling alone changes nothing here.
-        String(localized: "KyPost erased what it could from this Mac and could not finish. Some data may still be here, so the app will not open. Fix what is listed below, then Try Again. If it still cannot finish, quit KyPost, delete it and the folder ~/Library/Containers/org.kysecurity.mail, then install it again.")
+        String(localized: "\(Brand.name) erased what it could from this Mac and could not finish. Some data may still be here, so the app will not open. Fix what is listed below, then Try Again. If it still cannot finish, quit \(Brand.name), delete it and the folder ~/Library/Containers/org.kysecurity.mail, then install it again.")
 #else
-        String(localized: "KyPost erased what it could from this device and could not finish. Some data may still be here, so the app will not open. Try Again, or delete KyPost and install it again to clear it.")
+        String(localized: "\(Brand.name) erased what it could from this device and could not finish. Some data may still be here, so the app will not open. Try Again, or delete \(Brand.name) and install it again to clear it.")
 #endif
     }
 }
@@ -146,7 +146,7 @@ struct SecurityWipeNoticeBanner: View {
         switch result {
         case .complete:
             return """
-                Too many incorrect attempts, so KyPost removed the pairing and \
+                Too many incorrect attempts, so \(Brand.name) removed the pairing and \
                 everything it had stored here. Your mail is still on your server.
                 """
         case .incomplete(let steps, let willRetry):
@@ -154,8 +154,8 @@ struct SecurityWipeNoticeBanner: View {
             // Two messages, because promising a retry that will never happen
             // tells the user their data will be erased when it will not be.
             return willRetry
-                ? "KyPost could not remove everything and will try again the next time it starts.\(named)"
-                : "KyPost could not remove everything and has stopped trying. Delete and reinstall the app to clear it.\(named)"
+                ? "\(Brand.name) could not remove everything and will try again the next time it starts.\(named)"
+                : "\(Brand.name) could not remove everything and has stopped trying. Delete and reinstall the app to clear it.\(named)"
         }
     }
 }

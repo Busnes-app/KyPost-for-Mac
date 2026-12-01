@@ -19,14 +19,14 @@ enum PairingInstructions {
     /// The inbox's not-paired state.
     static var inbox: String {
         #if os(macOS)
-        String(localized: "This Mac isn't paired. In KyPost on the web, open Settings → Security → Devices, choose Pair a new device, then Pair this device. Your browser opens a kypost://native-pair link in this app.")
+        String(localized: "This Mac isn't paired. In \(Brand.name) on the web, open Settings → Security → Devices, choose Pair a new device, then Pair this device. Your browser opens a kypost://native-pair link in this app.")
         #else
         String(localized: "Pair this device (Settings → Connection) to load mail.")
         #endif
     }
 
     /// Settings → Connection on macOS while unpaired.
-    static let macConnection = String(localized: "To pair this Mac, sign in to KyPost on the web and open Settings → Security → Devices. Choose Pair a new device, then Pair this device: your browser opens a kypost://native-pair link and KyPost asks you to confirm the server. If nothing opens, the web page shows the link instead; copy it and use Paste Pairing Link.")
+    static let macConnection = String(localized: "To pair this Mac, sign in to \(Brand.name) on the web and open Settings → Security → Devices. Choose Pair a new device, then Pair this device: your browser opens a kypost://native-pair link and \(Brand.name) asks you to confirm the server. If nothing opens, the web page shows the link instead; copy it and use Paste Pairing Link.")
 }
 
 /// A parsed pairing link/QR code awaiting the user's explicit confirmation
@@ -171,7 +171,7 @@ final class PushPairingViewModel {
     /// asks for confirmation.
     func pairFromScannedCode(_ payload: String) async {
         guard let url = URL(string: payload.trimmingCharacters(in: .whitespacesAndNewlines)) else {
-            state = .failed("That QR code isn't a KyPost pairing code.")
+            state = .failed("That QR code isn't a \(Brand.name) pairing code.")
             return
         }
         do {
@@ -187,14 +187,14 @@ final class PushPairingViewModel {
     static func message(for error: Error, scanned: Bool = false) -> String {
         switch error {
         case PairingLinkError.malformedCertificatePin:
-            return "This pairing link carries a damaged certificate pin, so KyPost stopped rather than pairing without one. Generate a fresh link on your server's Security page. If a new link does the same thing, something is altering it in transit — do not pair on this network."
+            return "This pairing link carries a damaged certificate pin, so \(Brand.name) stopped rather than pairing without one. Generate a fresh link on your server's Security page. If a new link does the same thing, something is altering it in transit — do not pair on this network."
         case PairingLinkError.registrationHostMismatch:
-            return "This pairing link names one server but registers with another. KyPost refused it."
+            return "This pairing link names one server but registers with another. \(Brand.name) refused it."
         case PairingLinkError.insecureServerURL:
-            return "This pairing link points at a server over plain http. KyPost refused it."
+            return "This pairing link points at a server over plain http. \(Brand.name) refused it."
         default:
             return scanned
-                ? "That QR code isn't a KyPost pairing code."
+                ? "That QR code isn't a \(Brand.name) pairing code."
                 : "That doesn't look like a valid pairing link."
         }
     }

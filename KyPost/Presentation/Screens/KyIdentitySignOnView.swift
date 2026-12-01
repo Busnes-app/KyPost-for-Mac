@@ -22,7 +22,7 @@ struct KyIdentitySignOnView: View {
                 Image(systemName: "person.badge.key.fill")
                     .font(.system(size: 44))
                     .foregroundStyle(theme.accent)
-                Text("Enter your KyPost server address. KyAuth will ask you to approve the sign-in with Face ID or your passcode.")
+                Text("Enter your \(Brand.name) server address. \(Brand.auth) will ask you to approve the sign-in with Face ID or your passcode.")
                     .font(AppFont.ui(14))
                     .foregroundStyle(theme.ink)
                     .multilineTextAlignment(.center)
@@ -46,13 +46,13 @@ struct KyIdentitySignOnView: View {
 
                 switch coordinator.phase {
                 case .idle:
-                    Button("Continue with KyAuth", action: start)
+                    Button("Continue with \(Brand.auth)", action: start)
                         .buttonStyle(PrimaryButtonStyle())
                         .disabled(serverUrl.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
                 case .readingConfig:
                     ProgressView("Reading the server's sign-in settings…")
                 case .waitingForKyAuth:
-                    ProgressView("Waiting for KyAuth…")
+                    ProgressView("Waiting for \(Brand.auth)…")
                     Button("Cancel") { coordinator.cancel() }
                         .buttonStyle(SecondaryButtonStyle())
                 case .exchanging:
@@ -68,7 +68,7 @@ struct KyIdentitySignOnView: View {
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         .background(theme.bg)
-        .navigationTitle("Sign in with KyIdentity")
+        .navigationTitle("Sign in with \(Brand.account)")
         .navigationBarTitleDisplayMode(.inline)
     }
 

@@ -42,7 +42,7 @@ struct SignatureSettingsView: View {
             } header: {
                 Text("Signature")
             } footer: {
-                Text("Used only on this device. Your web signature is set in KyPost on the web. Plain text. \(settings.text.unicodeScalars.count)/\(MailSignatureStore.maxCharacters)")
+                Text("Used only on this device. Your web signature is set in \(Brand.name) on the web. Plain text. \(settings.text.unicodeScalars.count)/\(MailSignatureStore.maxCharacters)")
             }
             .listRowBackground(theme.panel)
 

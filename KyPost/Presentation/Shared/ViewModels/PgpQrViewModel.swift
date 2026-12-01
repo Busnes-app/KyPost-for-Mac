@@ -213,7 +213,7 @@ final class ScanPgpKeyViewModel {
     func handleScannedPayload(_ payload: String) async {
         guard let code = PgpQrClient.scannedKeyCode(fromPayload: payload) else {
             state = .failed(
-                message: "That doesn't look like a KyPost key code.",
+                message: "That doesn't look like a \(Brand.name) key code.",
                 canRescan: true
             )
             return
@@ -272,7 +272,7 @@ final class ScanPgpKeyViewModel {
             )
         } catch NetworkError.badRequest {
             state = .failed(
-                message: "That doesn't look like a KyPost key code.",
+                message: "That doesn't look like a \(Brand.name) key code.",
                 canRescan: true
             )
         } catch {

@@ -291,7 +291,7 @@ actor EnrollmentCeremony {
 }
 
 nonisolated let retiredEnvelopeMessage =
-    "Your server sent this device's key in a retired format. Update your KyPost server, then start again from your browser."
+    "Your server sent this device's key in a retired format. Update your \(Brand.name) server, then start again from your browser."
 
 nonisolated enum EnrollmentSealerError: Error, Equatable {
     /// GCM authentication failed. **Hostile or stale, never a retry** — the AAD
