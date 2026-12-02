@@ -2,13 +2,13 @@
 
 /// Display names and shared sentences from the suite brand config (ky-ui `brand.json`).
 nonisolated enum Brand {
-    static let name = "Zentri.me Mail"
+    static let name = "Krotri Mail"
     static let launcherLabel = "Mail"
-    static let suite = "Zentri.me"
-    static let operatorLine = "Operated by busnes.app LLC and built on Ky Technologies."
+    static let suite = "Krotri"
+    static let operatorLine = "Krotri is operated by busnes.app LLC. Built on Ky Technologies."
     static let technologyLine = "Built on Ky Technologies."
-    static let encryptedMailSubject = "[Encrypted] Email sent by Zentri.me Mail"
-    static let calendar = "Zentri.me Calendar"
-    static let account = "Zentri.me Account"
-    static let auth = "Zentri.me Auth"
+    static let encryptedMailSubject = "[Encrypted] Email sent by Krotri Mail"
+    static let calendar = "Krotri Calendar"
+    static let account = "Krotri Account"
+    static let auth = "Krotri Auth"
 }

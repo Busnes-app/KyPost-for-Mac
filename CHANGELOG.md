@@ -4,11 +4,11 @@
 
 ### Added
 
-- **KyPost is now Zentri.me Mail.** The menu bar, About window, permission
-  prompts, notifications and in-app text say "Zentri.me Mail"; on iPhone and
+- **KyPost is now Krotri Mail.** The menu bar, About window, permission
+  prompts, notifications and in-app text say "Krotri Mail"; on iPhone and
   iPad the Home Screen label is "Mail". KyCalendar, KyIdentity and KyAuth are
-  named Zentri.me Calendar, Zentri.me Account and Zentri.me Auth. New
-  client-encrypted mail goes out as "[Encrypted] Email sent by Zentri.me
+  named Krotri Calendar, Krotri Account and Krotri Auth. New
+  client-encrypted mail goes out as "[Encrypted] Email sent by Krotri
   Mail"; mail already sent as "[Encrypted] Email Sent by KyPost" reads the
   same. The bundle ID, keychain, pairing links (`kypost://`), app file name
   and stored data are unchanged, so nothing needs pairing again.

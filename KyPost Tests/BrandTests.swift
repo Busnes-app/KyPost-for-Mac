@@ -77,11 +77,11 @@ struct EncryptedSubjectTests {
             armoredMessage: "ARMORED",
             boundaryToken: { "T" }
         )
-        #expect(message.contains("\r\nSubject: [Encrypted] Email sent by Zentri.me Mail\r\n"))
+        #expect(message.contains("\r\nSubject: [Encrypted] Email sent by Krotri Mail\r\n"))
         #expect(!message.contains(legacyEncryptedSubject))
     }
 
-    @Test(arguments: [legacyEncryptedSubject, "[Encrypted] Email sent by Zentri.me Mail"])
+    @Test(arguments: [legacyEncryptedSubject, "[Encrypted] Email sent by Krotri Mail"])
     func eitherOuterSubjectShowsTheProtectedSubject(outer: String) throws {
         let content = PgpMimeWriter.buildProtectedContent(
             contentType: "text/plain; charset=utf-8", body: "hello", subject: "the real subject", boundaryToken: { "T" }
