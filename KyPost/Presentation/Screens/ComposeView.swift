@@ -277,9 +277,9 @@ struct ComposeView: View {
                 .keyboardShortcut(.defaultAction)
         } message: {
             if viewModel.sendOutcomeUnknown {
-                Text("It may have been sent — check Sent. KyPost keeps no copy.")
+                Text("It may have been sent — check Sent. \(Brand.name) keeps no copy.")
             } else {
-                Text("It has not been sent, and KyPost keeps no copy.")
+                Text("It has not been sent, and \(Brand.name) keeps no copy.")
             }
         }
 #if os(iOS)

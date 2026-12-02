@@ -202,7 +202,7 @@ final class InviteCardModel {
         let noEvent: Bool
         switch calendar {
         case .answered:
-            if tracker.complete(key, result: .sent, message: String(localized: "Answered through KyCalendar."), session: session) {
+            if tracker.complete(key, result: .sent, message: String(localized: "Answered through \(Brand.calendar)."), session: session) {
                 tracker.recordAnswer(event, answer, session: session)
             }
             return
@@ -439,8 +439,8 @@ nonisolated func rsvpConfirmMessage(
     organizerIsSender: Bool
 ) -> String {
     var message = noEvent
-        ? String(localized: "KyCalendar has no event for this invitation, so your answer goes to \(organizer) as an unencrypted, unsigned email.")
-        : String(localized: "KyCalendar is not in use for this mailbox, so your answer goes to \(organizer) as an unencrypted, unsigned email.")
+        ? String(localized: "\(Brand.calendar) has no event for this invitation, so your answer goes to \(organizer) as an unencrypted, unsigned email.")
+        : String(localized: "\(Brand.calendar) is not in use for this mailbox, so your answer goes to \(organizer) as an unencrypted, unsigned email.")
     message += "\n\n" + String(localized: "You answer \"\(answer.subjectPrefix)\" as \(attendee). The organizer's calendar can't read an encrypted reply. The reply carries your answer, your address and the event's ID.")
     if !organizerIsSender {
         message += "\n\n" + String(localized: "The organizer is not the sender of this email, so this reply goes to an address the sender chose.")
@@ -469,7 +469,7 @@ func calendarHandoffMessage(_ outcome: CalendarHandoff.Outcome) -> String {
     case .added(let calendar, true):
         String(localized: "Added to \(calendar). This event repeats in a way your calendar can't express, so only its first occurrence was added.")
     case .denied:
-        String(localized: "KyPost can't add events without calendar access. Allow it in Settings → Privacy & Security → Calendars.")
+        String(localized: "\(Brand.name) can't add events without calendar access. Allow it in Settings → Privacy & Security → Calendars.")
     case .noCalendar:
         String(localized: "There's no calendar to add this event to.")
     case .failed(let message):

@@ -44,3 +44,11 @@ nonisolated func detailRecipientLines(to: String, cc: String) -> (to: String?, c
     }
     return (line(to), line(cc))
 }
+
+/// The subject the reader shows: the protected one once decrypted, else the
+/// outer one as delivered. Encrypted mail's outer subject is a placeholder, old
+/// ("[Encrypted] Email Sent by KyPost") or new (`outerPlaceholderSubject`);
+/// nothing matches either, so both read the same.
+nonisolated func shownSubject(outer: String, decrypted: DecryptedBody?) -> String {
+    decrypted?.protectedSubject ?? outer
+}

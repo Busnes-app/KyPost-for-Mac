@@ -325,7 +325,7 @@ final class DeviceRegistrationService {
             storedPin = try securePairingStore.pinnedSpkiHash(forHost: host)
         } catch {
             Log.app.error("Could not read the stored certificate pin before pairing: \(error)")
-            return .failure(String(localized: "KyPost couldn't read the certificate pin it holds for this server, so it didn't pair. Unlock this device and try again. Nothing was sent."))
+            return .failure(String(localized: "\(Brand.name) couldn't read the certificate pin it holds for this server, so it didn't pair. Unlock this device and try again. Nothing was sent."))
         }
         if let linkPin = params.pin, let storedPin, linkPin != storedPin {
             guard allowingRepin, linkRepinsStoredPin(params) else {
@@ -353,7 +353,7 @@ final class DeviceRegistrationService {
         guard let observed = await connection.probe(srvURL) else {
             if let cancelled = cancellation(of: attempt) { return cancelled }
             Log.app.error("No certificate could be observed on the pairing handshake; refusing to register.")
-            return .failure(String(localized: "KyPost couldn't read this server's security certificate, so it didn't pair. Check the connection and try again. Nothing was sent."))
+            return .failure(String(localized: "\(Brand.name) couldn't read this server's security certificate, so it didn't pair. Check the connection and try again. Nothing was sent."))
         }
         if let expectedPin, observed != expectedPin {
             Log.app.error("Relay certificate does not match the expected pin; refusing to register.")
@@ -492,7 +492,7 @@ final class DeviceRegistrationService {
     }
 
     static func storedPinMismatchMessage(host: String) -> String {
-        String(localized: "\(host) presented a different certificate from the one this device pinned. If the server's certificate was renewed, open a new pairing link from your KyPost web page (Settings → Security → Devices); if it carries no certificate pin, remove the pairing in Settings → Connection first, then pair again. Otherwise the connection may be intercepted. Nothing was sent.")
+        String(localized: "\(host) presented a different certificate from the one this device pinned. If the server's certificate was renewed, open a new pairing link from your \(Brand.name) web page (Settings → Security → Devices); if it carries no certificate pin, remove the pairing in Settings → Connection first, then pair again. Otherwise the connection may be intercepted. Nothing was sent.")
     }
 
     /// Persists a successful registration. `pin` is the pin a pairing held

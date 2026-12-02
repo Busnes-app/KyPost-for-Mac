@@ -62,15 +62,15 @@ enum NetworkError: Error, Equatable, LocalizedError {
     var errorDescription: String? {
         switch self {
         case .encryptionSetupRequired(let message):
-            message ?? String(localized: "Finish email encryption setup in KyPost on the web, then come back.")
+            message ?? String(localized: "Finish email encryption setup in \(Brand.name) on the web, then come back.")
         case .certificateMismatch:
-            String(localized: "The server's security certificate changed and no longer matches this pairing. If your server's certificate was renewed, open a new pairing link from your KyPost web page (Settings → Security → Devices) to confirm it; otherwise the connection may be intercepted.")
+            String(localized: "The server's security certificate changed and no longer matches this pairing. If your server's certificate was renewed, open a new pairing link from your \(Brand.name) web page (Settings → Security → Devices) to confirm it; otherwise the connection may be intercepted.")
         case .pinUnreadable:
-            String(localized: "KyPost couldn't read this server's certificate pin from the Keychain, so it didn't connect. Unlock this device and try again.")
+            String(localized: "\(Brand.name) couldn't read this server's certificate pin from the Keychain, so it didn't connect. Unlock this device and try again.")
         case .certificateRefused:
-            String(localized: "KyPost didn't connect: this server's certificate isn't trusted, or uses a key shorter than RSA 2048 or ECDSA P-256.")
+            String(localized: "\(Brand.name) didn't connect: this server's certificate isn't trusted, or uses a key shorter than RSA 2048 or ECDSA P-256.")
         case .responseTooLarge:
-            String(localized: "The server sent more data than KyPost will accept for this request.")
+            String(localized: "The server sent more data than \(Brand.name) will accept for this request.")
         case .rateLimited(let retryAfter):
             retryAfter.map {
                 String(localized: "Too many attempts — try again in \(NetworkError.formatRetryAfter($0)).")

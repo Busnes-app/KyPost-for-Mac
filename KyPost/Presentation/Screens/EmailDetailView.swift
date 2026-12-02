@@ -803,7 +803,7 @@ struct EmailDetailView: View {
             // bidi override must not forge a header line or reverse text.
             // A decrypted message's real subject rides inside the ciphertext;
             // the outer one is a placeholder (`outerPlaceholderSubject`).
-            let subject = displayHeaderText(encryptedRead?.body?.protectedSubject ?? email.subject)
+            let subject = displayHeaderText(shownSubject(outer: email.subject, decrypted: encryptedRead?.body))
             Text(subject.isEmpty ? "(No subject)" : subject)
                 .font(AppFont.ui(20, weight: .semibold))
                 .foregroundStyle(theme.inkStrong)
@@ -900,8 +900,8 @@ struct EmailDetailView: View {
     }
 
     private var phishingWarningText: String {
-        "This message impersonates KyPost. Links to KyPost app addresses have been blocked. "
-            + "KyPost will never ask you to confirm a pairing request by email — never approve "
+        "This message impersonates \(Brand.name). Links to \(Brand.name) app addresses have been blocked. "
+            + "\(Brand.name) will never ask you to confirm a pairing request by email — never approve "
             + "one you did not start yourself, on this device."
     }
 

@@ -148,7 +148,7 @@ struct PushPairingView: View {
                 .background(theme.panel, in: RoundedRectangle(cornerRadius: Shape.field))
             if confirmation.repinsCertificate {
                 // Owner wording (2026-11-04): a re-pin is never silent.
-                StatusText("This server's certificate changed since you paired. Only continue if you just opened this link from your own KyPost web page.", kind: .warning, size: 13)
+                StatusText("This server's certificate changed since you paired. Only continue if you just opened this link from your own \(Brand.name) web page.", kind: .warning, size: 13)
                     .multilineTextAlignment(.center)
             } else if let existingHost = confirmation.existingHost {
                 StatusText("This replaces your current pairing with \(existingHost).", kind: .warning, size: 13)
@@ -194,7 +194,7 @@ struct PushPairingView: View {
                     RoundedRectangle(cornerRadius: Shape.field)
                         .strokeBorder(theme.line, lineWidth: 1)
                 )
-            Text("Approve this device on the KyPost web page that showed the code. Check the code matches.")
+            Text("Approve this device on the \(Brand.name) web page that showed the code. Check the code matches.")
                 .font(AppFont.ui(14))
                 .foregroundStyle(theme.ink)
                 .multilineTextAlignment(.center)
@@ -249,7 +249,7 @@ struct PushPairingView: View {
 
 #if os(iOS)
             if signOn != nil {
-                Button("Sign in with KyIdentity") { showSignOn = true }
+                Button("Sign in with \(Brand.account)") { showSignOn = true }
                     .buttonStyle(SecondaryButtonStyle())
             }
 #endif

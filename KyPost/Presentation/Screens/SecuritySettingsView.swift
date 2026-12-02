@@ -51,7 +51,7 @@ struct SecuritySettingsContent: View {
                 StatusText(lockToggleMessage, kind: .danger, size: 13)
             }
         } footer: {
-            Text("Unlocks with Face ID, Touch ID, or this device's passcode. KyPost locks when it goes to the background (iOS) or the screen locks (Mac), after the delay chosen above. Choosing a longer delay asks you to authenticate.")
+            Text("Unlocks with Face ID, Touch ID, or this device's passcode. \(Brand.name) locks when it goes to the background (iOS) or the screen locks (Mac), after the delay chosen above. Choosing a longer delay asks you to authenticate.")
         }
 
         Section {
@@ -94,7 +94,7 @@ struct SecuritySettingsContent: View {
             // crossings, and that is the one context where "removed from the
             // file system" and "unrecoverable" are not the same claim — the
             // blocks survive on APFS until something overwrites them.
-            Text("Important: this removes files, it does not overwrite them. Someone with forensic tools and physical possession of an unlocked device may still recover data that was cached before you turned this on. Turn it on before you have anything worth finding, not after.\n\nWhile on, KyPost keeps no mail, contacts, or attachments on this device — everything reloads from your server. Requires Require Unlock to Open.\n\nAlso still on this device: attachment previews use temporary storage briefly while open; new-mail notifications you've already received stay in Notification Center; and if \"Sync with Apple Contacts\" is on, your contacts remain in the system Contacts app until you turn that off and remove them.")
+            Text("Important: this removes files, it does not overwrite them. Someone with forensic tools and physical possession of an unlocked device may still recover data that was cached before you turned this on. Turn it on before you have anything worth finding, not after.\n\nWhile on, \(Brand.name) keeps no mail, contacts, or attachments on this device — everything reloads from your server. Requires Require Unlock to Open.\n\nAlso still on this device: attachment previews use temporary storage briefly while open; new-mail notifications you've already received stay in Notification Center; and if \"Sync with Apple Contacts\" is on, your contacts remain in the system Contacts app until you turn that off and remove them.")
         }
         .confirmationDialog(
             "Enable Hostile Location Protection?",
@@ -140,7 +140,7 @@ struct SecuritySettingsContent: View {
             }
             pushMetadataWarning
         } footer: {
-            Text("Blocks background mail checks and MFA approvals until you open and unlock KyPost. On iPhone this covers all background delivery; on a Mac it applies while the screen is locked. Requires Require Unlock to Open.")
+            Text("Blocks background mail checks and MFA approvals until you open and unlock \(Brand.name). On iPhone this covers all background delivery; on a Mac it applies while the screen is locked. Requires Require Unlock to Open.")
         }
         .confirmationDialog(
             "Delay notifications until unlocked?",
@@ -156,7 +156,7 @@ struct SecuritySettingsContent: View {
             }
             Button("Cancel", role: .cancel) {}
         } message: {
-            Text("New-mail notifications and MFA approval requests will only be delivered after you open and unlock KyPost.")
+            Text("New-mail notifications and MFA approval requests will only be delivered after you open and unlock \(Brand.name).")
         }
 
         Section {
@@ -231,7 +231,7 @@ struct SecuritySettingsContent: View {
         HStack(alignment: .top, spacing: 8) {
             Image(systemName: "exclamationmark.triangle.fill")
                 .foregroundStyle(theme.warning)
-            Text("Push always sends the sender and subject through Apple's push service and your KyPost relay — even with this on. For zero metadata leakage, switch this device to Pull mode on your server's Notifications page.")
+            Text("Push always sends the sender and subject through Apple's push service and your \(Brand.name) relay — even with this on. For zero metadata leakage, switch this device to Pull mode on your server's Notifications page.")
                 .font(AppFont.ui(12))
                 .foregroundStyle(theme.inkStrong)
                 .fixedSize(horizontal: false, vertical: true)
@@ -277,7 +277,7 @@ struct SecuritySettingsContent: View {
         let ladder = String(localized: "An optional PIN, separate from your Mac's password. The first two wrong attempts are free; after that each one adds a wait, from 30 seconds up to 30 minutes.")
         let consequence: String
         if let attempts = lockManager.wipeThresholdSetting.attempts {
-            consequence = String(localized: "\(attempts) wrong attempts in a row erase the pairing and everything KyPost has stored on this device. Your mail stays on your server.")
+            consequence = String(localized: "\(attempts) wrong attempts in a row erase the pairing and everything \(Brand.name) has stored on this device. Your mail stays on your server.")
         } else {
             consequence = String(localized: "Wrong attempts never erase this device; only the waits above slow guessing down.")
         }
@@ -308,7 +308,7 @@ struct SecuritySettingsContent: View {
                 Task {
                     if seconds > lockManager.lockGraceSeconds {
                         guard await lockManager.confirmWithDeviceAuth(
-                            reason: String(localized: "Lengthen the delay before KyPost locks")
+                            reason: String(localized: "Lengthen the delay before \(Brand.name) locks")
                         ) else {
                             lockToggleMessage = String(
                                 localized: "Authentication is required to lengthen the delay."
@@ -360,7 +360,7 @@ struct SecuritySettingsContent: View {
     private func removePin() {
         Task {
             guard await lockManager.confirmWithDeviceAuth(
-                reason: String(localized: "Remove the KyPost PIN")
+                reason: String(localized: "Remove the \(Brand.name) PIN")
             ) else {
                 pinMessage = "Authentication was cancelled, so the PIN is unchanged."
                 return

@@ -33,7 +33,7 @@ struct EncryptionSetupRequiredView: View {
                 .foregroundStyle(theme.ink)
                 .multilineTextAlignment(.center)
             if let setupURL {
-                Button("Open KyPost on the web") { openURL(setupURL) }
+                Button("Open \(Brand.name) on the web") { openURL(setupURL) }
                     .buttonStyle(PrimaryButtonStyle())
             }
             Button {

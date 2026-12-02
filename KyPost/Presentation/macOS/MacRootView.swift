@@ -843,7 +843,7 @@ struct EmailWindowView: View {
         Group {
             if !resolution.gateOpen {
                 EmptyStateView(
-                    message: "Open the main KyPost window to continue.",
+                    message: "Open the main \(Brand.name) window to continue.",
                     systemImage: "lock"
                 )
                 .frame(maxWidth: .infinity, maxHeight: .infinity)

@@ -214,7 +214,7 @@ import Testing
 
     @Test func disclosureNamesTheServerAndHowContactsAreUsed() {
         let text = ContactSyncDisclosure(relay: relayA, device: "iPhone").text
-        #expect(text.contains("your KyPost server at relay-a.example"))
+        #expect(text.contains("your \(Brand.name) server at relay-a.example"))
         #expect(text.contains("Only to your server at relay-a.example"))
         #expect(text.contains("Apple Contacts on this iPhone after you agree"))
         #expect(text.contains("Cards already in Apple Contacts are not sent"))
@@ -222,7 +222,7 @@ import Testing
         #expect(text.contains("suggest recipients"))
         #expect(text.contains("keys.openpgp.org"))
         #expect(text.contains("not used for ads"))
-        #expect(text.contains("The KyPost developer never receives them"))
+        #expect(text.contains("The \(Brand.name) developer never receives them"))
         #expect(text.contains("until you delete them"))
         #expect(text.contains("unless you tap Agree"))
     }

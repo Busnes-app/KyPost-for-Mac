@@ -1349,6 +1349,34 @@ an event only when asked and syncs no calendar.
   Anything that treats email order as meaningful is suspect; prefer the
   `matchKeys` set.
 
+### Brand names (`Brand/`, `scripts/generate-brand.py`, `KyPost/App/Brand.swift`)
+
+- **Display names come from the suite brand config, never a literal.**
+  `Brand/brand.json` and `Brand/brand-build.json` are byte-for-byte copies
+  from ky-ui (86e6249). `scripts/generate-brand.py` writes
+  `Brand/Brand.xcconfig` (`KY_BRAND_NAME`, `KY_BRAND_LAUNCHER_LABEL`; the
+  project-level base configuration), `KyPost/en.lproj/InfoPlist.strings` and
+  `KyPost/App/Brand.swift` from `brand-build.json`; all are committed, and CI's `no-binaries` job runs it
+  with `--check`. Refresh: copy ky-ui's `src/brand.json`, run
+  `node <ky-ui>/scripts/brand.mjs Brand/brand.json > Brand/brand-build.json`,
+  then the script.
+- Swift text names the product as `\(Brand.name)` (other suite products:
+  `Brand.calendar`, `.account`, `.auth`); `Localizable.xcstrings` keys carry
+  `%@`. Info.plist values and permission prompts use `$(KY_BRAND_NAME)`. iOS
+  `CFBundleDisplayName` is `KY_BRAND_LAUNCHER_LABEL` ("Mail", the Home Screen
+  label), elsewhere the full name. `CFBundleName` (the macOS menu bar) is the
+  full name through the generated `KyPost/en.lproj/InfoPlist.strings`: the
+  generated Info.plist writes `$(PRODUCT_NAME)` over an `Info.plist` value, and
+  there is no `INFOPLIST_KEY_CFBundleName`.
+- **Identifiers stay Ky** (`BrandStaysKyTests`): `PRODUCT_NAME = KyPost`
+  (`KyPost.app`, release.yml), the bundle ID and keychain service, team, App
+  Group, the `kypost` scheme, `org.kysecurity.mail.pull`, the contacts marker
+  `"kypost"`, the `kypost-vault-record/v1|v2` and other key-derivation labels,
+  and the iCal `PRODID`. "KyPost Server" names the self-hosted server and stays.
+- The encrypted outer subject is `Brand.encryptedMailSubject` for new mail.
+  Nothing reads the outer subject back (`shownSubject`), so mail sent as
+  "[Encrypted] Email Sent by KyPost" reads the same (`EncryptedSubjectTests`).
+
 ### Release and store readiness (`.github/workflows/release.yml`, `Distribution/`, `KyPost/PrivacyInfo.xcprivacy`)
 
 - **Signing is automatic, with an App Store Connect API key.** A `v*` tag runs

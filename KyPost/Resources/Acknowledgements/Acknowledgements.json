@@ -1,7 +1,7 @@
 [
   {
     "name": "GopenPGP",
-    "detail": "OpenPGP for KyPost's encryption and signatures, by Proton AG.",
+    "detail": "OpenPGP for this app's encryption and signatures, by Proton AG.",
     "license": "MIT",
     "url": "https://github.com/ProtonMail/gopenpgp",
     "licenseFile": "GopenPGP-LICENSE"

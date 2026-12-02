@@ -38,7 +38,7 @@ struct AcknowledgementsView: View {
                         }
                     }
                 } footer: {
-                    Text("KyPost includes the software listed here. Each is used under the licence shown with it.")
+                    Text("\(Brand.name) includes the software listed here. Each is used under the licence shown with it.")
                 }
                 .listRowBackground(theme.panel)
             case .failure:

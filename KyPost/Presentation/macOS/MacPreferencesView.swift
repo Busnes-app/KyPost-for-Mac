@@ -162,7 +162,7 @@ private struct ConnectionPane: View {
             }
             Button("Cancel", role: .cancel) {}
         } message: {
-            Text("This removes the device from your account's paired devices on the server and clears its local pairing and certificate pin. To pair again, open a new pairing link from KyPost on the web.\n\n\(UnpairContactsNote.text(unsynced: viewModel.unsyncedContactChanges))")
+            Text("This removes the device from your account's paired devices on the server and clears its local pairing and certificate pin. To pair again, open a new pairing link from \(Brand.name) on the web.\n\n\(UnpairContactsNote.text(unsynced: viewModel.unsyncedContactChanges))")
         }
     }
 }
@@ -291,7 +291,7 @@ private struct ContactsPane: View {
                 }
                 if viewModel.contactsExportDenied {
                     HStack {
-                        Text("Contacts access is denied for KyPost.")
+                        Text("Contacts access is denied for \(Brand.name).")
                             .foregroundStyle(.secondary)
                         Spacer()
                         Button("Open System Settings") {
@@ -300,7 +300,7 @@ private struct ContactsPane: View {
                     }
                 }
             } footer: {
-                Text("Contacts sync both ways: cards you add in Apple Contacts after you agree are sent to your KyPost server, matching contacts (same email) are linked instead of duplicated, and only cards created or imported by KyPost are ever updated or removed.")
+                Text("Contacts sync both ways: cards you add in Apple Contacts after you agree are sent to your \(Brand.name) server, matching contacts (same email) are linked instead of duplicated, and only cards created or imported by \(Brand.name) are ever updated or removed.")
             }
 
             if viewModel.exportContactsToSystem || viewModel.hasExportedContacts {
@@ -319,7 +319,7 @@ private struct ContactsPane: View {
                         }
                     }
                 } footer: {
-                    Text("Re-export recreates cards that were removed from Apple Contacts outside KyPost.")
+                    Text("Re-export recreates cards that were removed from Apple Contacts outside \(Brand.name).")
                 }
             }
 

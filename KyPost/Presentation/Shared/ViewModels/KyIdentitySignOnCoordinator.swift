@@ -171,11 +171,11 @@ final class KyIdentitySignOnCoordinator {
             config = ready
         }
         guard let store = makeStore() else {
-            return finish("KyIdentity sign-in is not available in this build of KyPost.")
+            return finish("\(Brand.account) sign-in is not available in this build of \(Brand.name).")
         }
         store.sweepStaleResponses(now: now())
         guard let nonce = SignOnHandoff.makeNonce(), let kyAuth = SignOnHandoff.kyAuthURL(nonce: nonce) else {
-            return finish("Could not start KyIdentity sign-in.")
+            return finish("Could not start \(Brand.account) sign-in.")
         }
         let key = P256.Signing.PrivateKey()
         let request = SignOnRequestFile(
@@ -191,7 +191,7 @@ final class KyIdentitySignOnCoordinator {
         do {
             try store.writeRequest(request)
         } catch {
-            return finish("Could not start KyIdentity sign-in.")
+            return finish("Could not start \(Brand.account) sign-in.")
         }
         pending = Pending(
             nonce: nonce,
@@ -207,7 +207,7 @@ final class KyIdentitySignOnCoordinator {
         guard opened else {
             store.withdrawRequest(nonce)
             clearPending()
-            return finish("Install KyAuth to sign in with KyIdentity.")
+            return finish("Install \(Brand.auth) to sign in with \(Brand.account).")
         }
     }
 
@@ -244,15 +244,15 @@ final class KyIdentitySignOnCoordinator {
         clearPending()
         switch taken {
         case nil:
-            finish("Could not get a sign-in token from KyAuth.")
+            finish("Could not get a sign-in token from \(Brand.auth).")
         case .cancelled?:
             finish(nil)
         case .error(let message)?:
-            finish(message.isEmpty ? "KyAuth refused the sign-in." : message)
+            finish(message.isEmpty ? "\(Brand.auth) refused the sign-in." : message)
         case .ok(let idToken)?:
-            guard !idToken.isEmpty else { return finish("KyAuth returned no token.") }
+            guard !idToken.isEmpty else { return finish("\(Brand.auth) returned no token.") }
             guard let proof = try? SignOnProof(key: current.key, origin: current.origin, idToken: idToken) else {
-                return finish("Could not sign in with KyIdentity.")
+                return finish("Could not sign in with \(Brand.account).")
             }
             phase = .exchanging
             let started = epoch
@@ -280,7 +280,7 @@ final class KyIdentitySignOnCoordinator {
 
     // MARK: State
 
-    private static let noAnswer = "KyAuth did not answer. Try again."
+    private static let noAnswer = "\(Brand.auth) did not answer. Try again."
 
     private func scheduleTimeout(nonce: String) {
         timeoutTask?.cancel()

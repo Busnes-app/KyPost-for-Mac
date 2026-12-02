@@ -30,7 +30,7 @@ struct ApproveMfaChallengeUseCase {
             loaded = try securePairingStore.loadPairing()
         } catch MailSourceError.credentialUnavailable {
             // Credential gate + app locked: the user must unlock first.
-            return .failure("Unlock KyPost, then approve from the app")
+            return .failure("Unlock \(Brand.name), then approve from the app")
         } catch {
             loaded = nil
         }

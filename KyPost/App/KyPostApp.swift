@@ -56,7 +56,7 @@ struct KyPostApp: App {
                 KyPostCommands(router: router)
             }
 
-        WindowGroup("About KyPost", id: "about") {
+        WindowGroup("About \(Brand.name)", id: "about") {
             AboutView()
                 .id(environment.generation)
                 .environment(themeManager)

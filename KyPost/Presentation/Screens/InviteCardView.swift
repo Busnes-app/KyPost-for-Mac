@@ -159,7 +159,7 @@ struct InviteCardView: View {
             Button("Add to Calendar") { Task { await model.add(pending) } }
             Button("Cancel", role: .cancel) { model.pendingHandoff = nil }
         } message: { _ in
-            Text("Hostile Location Protection is on. Your calendar will store this event outside KyPost, where a wipe can't remove it.")
+            Text("Hostile Location Protection is on. Your calendar will store this event outside \(Brand.name), where a wipe can't remove it.")
         }
         // An alert sits above the lock cover on macOS, so the lock withdraws
         // both prompts rather than leaving them answerable behind it.

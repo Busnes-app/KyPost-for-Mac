@@ -137,7 +137,7 @@ jobs:
             CODE_SIGNING_ALLOWED=NO
 
   no-binaries:
-    # Ubuntu, not macOS: the guard needs only git and file.
+    # Ubuntu, not macOS: the guards need only git, file and python3.
     if: github.event.pull_request.draft != true
     runs-on: ubuntu-latest
     timeout-minutes: 5
@@ -146,6 +146,8 @@ jobs:
         with:
           persist-credentials: false
       - run: scripts/check-no-binaries.sh
+      - name: Brand files match Brand/brand-build.json
+        run: python3 scripts/generate-brand.py --check
 
   test:
     # The one check the main ruleset requires, by this name. It used to be the

@@ -91,7 +91,7 @@ struct DeviceEnrollmentView: View {
 
     private func codeInstructions(code: String, waiting: Bool) -> some View {
         VStack(alignment: .leading, spacing: 12) {
-            Text("In your browser, open KyPost and go to Settings → Security → Devices, choose “Set up a device”, and type this code:")
+            Text("In your browser, open \(Brand.name) and go to Settings → Security → Devices, choose “Set up a device”, and type this code:")
                 .font(AppFont.ui(13))
                 .foregroundStyle(theme.ink)
             Text(formattedEnrollmentCode(code))

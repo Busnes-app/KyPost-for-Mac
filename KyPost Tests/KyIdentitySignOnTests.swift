@@ -322,7 +322,7 @@ import Testing
     }
 
     @Test func config404MeansNoSignOn() async {
-        #expect(await client(404, "").config(serverUrl: server) == .unavailable("This server does not use KyIdentity sign-in"))
+        #expect(await client(404, "").config(serverUrl: server) == .unavailable("This server does not use \(Brand.account) sign-in"))
     }
 
     @Test func configOtherStatusAndGarbage() async {
@@ -391,8 +391,8 @@ import Testing
             ) else { return "" }
             return message
         }
-        #expect(at("<html><body>Blocked by WAF</body></html>") == "KyIdentity sign-in was refused")
-        #expect(at("") == "KyIdentity sign-in was refused")
+        #expect(at("<html><body>Blocked by WAF</body></html>") == "\(Brand.account) sign-in was refused")
+        #expect(at("") == "\(Brand.account) sign-in was refused")
         let long = "Access denied: this token was already used." + String(repeating: "x", count: 300)
             + "\n" + String(repeating: "y", count: 10 * 1024)
         let message = at(long)
@@ -423,7 +423,7 @@ import Testing
         let result = KyIdentitySignOnClient.mapSignOn(
             code: 200, body: Data(#"{"configured":true,"deepLink":"\#(link)"}"#.utf8), host: "mail.example.com"
         )
-        #expect(result == .failure("This pairing link points at a server over plain http. KyPost refused it."))
+        #expect(result == .failure("This pairing link points at a server over plain http. \(Brand.name) refused it."))
     }
 }
 
@@ -556,7 +556,7 @@ import Testing
         let h = try Harness(openSucceeds: false, signOnBody: "")
         h.coordinator.start(serverUrl: server)
         await waitUntil { h.coordinator.status != nil }
-        #expect(h.coordinator.status == "Install KyAuth to sign in with KyIdentity.")
+        #expect(h.coordinator.status == "Install \(Brand.auth) to sign in with \(Brand.account).")
         #expect(h.coordinator.phase == .idle)
         let nonce = try #require(h.nonce)
         #expect(!FileManager.default.fileExists(atPath: h.store.requestFile(nonce).path))
@@ -601,7 +601,7 @@ import Testing
         try h.respond(#"{"v":1,"nonce":"\#(nonce)","status":"ok","idToken":"late"}"#)
         h.coordinator.checkForResponse()
         #expect(h.coordinator.phase == .idle)
-        #expect(h.coordinator.status == "KyAuth did not answer. Try again.")
+        #expect(h.coordinator.status == "\(Brand.auth) did not answer. Try again.")
         #expect(h.tokenLog?.values.isEmpty == true)
         #expect(!FileManager.default.fileExists(atPath: h.store.responseFile(nonce).path))
     }
@@ -654,7 +654,7 @@ import Testing
         h.now = h.now.addingTimeInterval(181)
         h.coordinator.checkForResponse()
         #expect(h.coordinator.phase == .idle)
-        #expect(h.coordinator.status == "KyAuth did not answer. Try again.")
+        #expect(h.coordinator.status == "\(Brand.auth) did not answer. Try again.")
         #expect(h.tokenLog?.values.isEmpty == true)
         #expect(!FileManager.default.fileExists(atPath: h.store.responseFile(nonce).path))
     }
