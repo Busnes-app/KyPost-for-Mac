@@ -2,7 +2,8 @@
 """Writes Brand/Brand.xcconfig, KyPost/en.lproj/InfoPlist.strings and KyPost/App/Brand.swift
 from Brand/brand-build.json.
 
-Brand/brand.json and Brand/brand-build.json are byte-for-byte copies from ky-ui 86e6249.
+Brand/brand.json and Brand/brand-build.json are copies from ky-ui 86e6249, with
+strings.operatorLine from ky-ui 0.19.1.
 Refresh: copy ky-ui's src/brand.json to Brand/, run
 `node <ky-ui>/scripts/brand.mjs Brand/brand.json > Brand/brand-build.json`, then this script.
 `--check` exits 1 when a generated file is stale (CI).
