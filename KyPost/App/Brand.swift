@@ -5,7 +5,7 @@ nonisolated enum Brand {
     static let name = "Krotri Mail"
     static let launcherLabel = "Mail"
     static let suite = "Krotri"
-    static let operatorLine = "Krotri is operated by busnes.app LLC. Built on Ky Technologies."
+    static let operatorLine = "Krotri, built on Ky Technologies."
     static let technologyLine = "Built on Ky Technologies."
     static let encryptedMailSubject = "[Encrypted] Email sent by Krotri Mail"
     static let calendar = "Krotri Calendar"
