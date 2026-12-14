@@ -7,6 +7,7 @@ Own the product's user manual and documentation workflow.
 ## Ownership
 
 - `src/` owns manual chapters; existing reference documents and plans retain their own scope.
+- `agents/` owns detailed agent guidance moved from the repository root.
 - Root README owns the product entry point; CONTRIBUTING.md and SECURITY.md own their policies.
 
 ## Local Contracts
@@ -28,4 +29,4 @@ Own the product's user manual and documentation workflow.
 
 ## Child DOX Index
 
-None.
+- `agents/` — detailed agent guidance moved from the repository root; see [agents/AGENTS.md](agents/AGENTS.md).
