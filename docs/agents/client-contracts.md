@@ -1265,4 +1265,3 @@ an event only when asked and syncs no calendar.
   26.0 needs `#available`.
 - France is not in the App Store availability list, so no ANSSI encryption
   declaration is filed. Adding France means filing one first.
-
