@@ -26,7 +26,7 @@ jobs:
     timeout-minutes: 15
     container:
       # swift:6.4.2-noble
-      image: swift@sha256:23d9b28ad97fb1cf1999edc3a0cb265ee915ed42299a9344e7173d5a6d2b05f4
+      image: mirror.gcr.io/library/swift@sha256:23d9b28ad97fb1cf1999edc3a0cb265ee915ed42299a9344e7173d5a6d2b05f4
     defaults:
       run:
         shell: bash
