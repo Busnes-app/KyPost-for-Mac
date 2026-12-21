@@ -630,6 +630,10 @@ struct DemoMailSource: MailSource {
     func markSpam(messageIds: [String], mailbox: String) async throws -> MailActionReport {
         MailActionReport(processed: Set(messageIds).count, failed: [])
     }
+    func snooze(messageIds: [String], mailbox: String, wakeAt: Date) async throws -> MailActionReport {
+        MailActionReport(processed: Set(messageIds).count, failed: [])
+    }
+    func listSnoozes() async throws -> [SnoozedMessage] { [] }
     func markRead(messageIds: [String], mailbox: String) async throws {}
 
     func listAttachments(folder: String, messageId: String) async throws -> [EmailAttachment] { [] }

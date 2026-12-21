@@ -346,6 +346,38 @@ struct RelayActionRequest: Encodable, Equatable, Sendable {
     var mailbox: String
     /// Only "move" takes a target; JSONEncoder drops it when nil.
     var targetMailbox: String? = nil
+    /// Only "snooze" takes a wake time (RFC 3339, UTC); dropped when nil.
+    var wakeAt: String? = nil
+}
+
+/// `GET /api/snoozes` (`api/snooze.go` `handleSnoozes`).
+struct RelaySnoozesResponse: Decodable, Sendable {
+    struct Row: Decodable, Sendable {
+        var messageId: String?
+        var wakeAt: String?
+    }
+
+    var snoozes: [Row]?
+
+    /// Rows without an id or a readable time are skipped: they would label
+    /// nothing, or label a row with a wrong time.
+    var messages: [SnoozedMessage] {
+        (snoozes ?? []).compactMap { row in
+            guard let id = row.messageId, !id.isEmpty,
+                  let raw = row.wakeAt,
+                  let date = Self.parse(raw)
+            else { return nil }
+            return SnoozedMessage(messageId: id, wakeAt: date)
+        }
+    }
+
+    private static func parse(_ raw: String) -> Date? {
+        let formatter = ISO8601DateFormatter()
+        formatter.formatOptions = [.withInternetDateTime]
+        if let date = formatter.date(from: raw) { return date }
+        formatter.formatOptions = [.withInternetDateTime, .withFractionalSeconds]
+        return formatter.date(from: raw)
+    }
 }
 
 struct RelayActionResponse: Decodable, Sendable {
@@ -644,18 +676,36 @@ final class RelayMailSource: MailSource {
         try await performAction("spam", messageIds: messageIds, mailbox: mailbox)
     }
 
+    @discardableResult
+    func snooze(messageIds: [String], mailbox: String, wakeAt: Date) async throws -> MailActionReport {
+        try await performAction(
+            "snooze", messageIds: messageIds, mailbox: mailbox,
+            wakeAt: Snooze.wakeAtString(wakeAt)
+        )
+    }
+
+    func listSnoozes() async throws -> [SnoozedMessage] {
+        try await httpClient.get(
+            RelaySnoozesResponse.self,
+            url: try endpoint("api/snoozes"),
+            headers: auth.headerFields
+        ).messages
+    }
+
     func markRead(messageIds: [String], mailbox: String) async throws {
         try await performAction("read", messageIds: messageIds, mailbox: mailbox)
     }
 
     /// POST /api/inbox/actions — the bulk verbs share one body shape
-    /// (Mobile_Mail_Relay.md; only "move" carries targetMailbox).
+    /// (Mobile_Mail_Relay.md; only "move" carries targetMailbox, only
+    /// "snooze" carries wakeAt).
     @discardableResult
     private func performAction(
         _ action: String,
         messageIds: [String],
         mailbox: String,
-        targetMailbox: String? = nil
+        targetMailbox: String? = nil,
+        wakeAt: String? = nil
     ) async throws -> MailActionReport {
         try await httpClient.post(
             RelayActionResponse.self,
@@ -665,7 +715,8 @@ final class RelayMailSource: MailSource {
                 action: action,
                 messageIds: messageIds,
                 mailbox: mailbox,
-                targetMailbox: targetMailbox
+                targetMailbox: targetMailbox,
+                wakeAt: wakeAt
             )
         ).report
     }

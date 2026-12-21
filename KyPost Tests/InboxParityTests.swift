@@ -29,6 +29,9 @@ nonisolated final class FakeInboxRelay: @unchecked Sendable {
     /// Answer for an action request; defaults to "every id processed".
     let actionReply = Box<(@Sendable ([String]) -> (Int, String))?>(nil)
     let inboxFails = Box(false)
+    /// The body of GET /api/snoozes, and how many times it was asked.
+    let snoozes = Box(#"{"snoozes":[]}"#)
+    let snoozeRequests = Box(0)
     /// Awaited before answering a request, so a test can hold one open.
     let gate = Box<(@Sendable (URLRequest) async -> Void)?>(nil)
 
@@ -56,6 +59,9 @@ nonisolated final class FakeInboxRelay: @unchecked Sendable {
                 return reply(status, body)
             }
             return reply(200, #"{"ok":true,"processed":\#(ids.count),"failed":[]}"#)
+        case "/api/snoozes":
+            snoozeRequests.mutate { $0 += 1 }
+            return reply(200, snoozes.value)
         case "/api/inbox/folders":
             let paths = folders.value[value("parent") ?? ""] ?? []
             let list = paths.map { #"{"path":"\#($0)"}"# }.joined(separator: ",")

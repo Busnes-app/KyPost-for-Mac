@@ -345,12 +345,18 @@ final class MailRepository {
     /// `source` lets a caller bind the credentials before they become
     /// unreadable — the undo window commits on app lock, which drops the
     /// gated device secret. Nil resolves it now.
+    ///
+    /// `wakeAt` is `.snooze`'s and only `.snooze`'s. A snooze from the
+    /// Snoozed folder is refused without a request: the relay would only move
+    /// the wake time, the message would stay, and its row must not be dropped.
     func applyAction(
         _ action: MailMoveAction,
         messageIds: [String],
         from folder: String,
         to target: String? = nil,
-        source: (any MailSource)? = nil
+        wakeAt: Date? = nil,
+        source: (any MailSource)? = nil,
+        now: Date = Date()
     ) async -> MailActionResult {
         // The relay trims and de-duplicates before counting `processed`, so
         // send what it will count, or a duplicate reads as a shortfall.
@@ -371,6 +377,20 @@ final class MailRepository {
                 failureMessage: String(localized: "Choose a folder to move to.")
             )
         }
+        if action == .snooze {
+            if Snooze.isSnoozedFolder(folder) {
+                return MailActionResult(
+                    confirmedIds: [],
+                    failureMessage: String(localized: "This message is already snoozed.")
+                )
+            }
+            guard let wakeAt, Snooze.isAllowed(wakeAt, now: now) else {
+                return MailActionResult(
+                    confirmedIds: [],
+                    failureMessage: String(localized: "Choose a time between a minute and a year from now.")
+                )
+            }
+        }
         let report: MailActionReport
         do {
             let source = try source ?? makeSource()
@@ -379,6 +399,8 @@ final class MailRepository {
             case .delete: report = try await source.delete(messageIds: ids, mailbox: folder)
             case .spam: report = try await source.markSpam(messageIds: ids, mailbox: folder)
             case .move: report = try await source.move(messageIds: ids, from: folder, to: target ?? "")
+            case .snooze:
+                report = try await source.snooze(messageIds: ids, mailbox: folder, wakeAt: wakeAt ?? now)
             }
         } catch {
             return MailActionResult(
@@ -404,6 +426,13 @@ final class MailRepository {
                 localized: "\(report.failed.count) of \(ids.count) not changed: \(first.error)"
             )
         )
+    }
+
+    /// Wake times of the messages still snoozed, by their Snoozed-folder id.
+    /// Decoration for the Snoozed folder's rows: never cached.
+    func snoozeTimes() async throws -> [String: Date] {
+        let rows = try await makeSource().listSnoozes()
+        return Dictionary(rows.map { ($0.messageId, $0.wakeAt) }, uniquingKeysWith: { first, _ in first })
     }
 
     /// Marks messages read via the relay's bulk action and mirrors the flag

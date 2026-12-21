@@ -4,6 +4,13 @@
 
 ### Added
 
+- **Snooze.** Put a message away until later today, tomorrow morning, next
+  week, or a date and time you choose, from the reader, the row's context
+  menu, the iOS swipe and selection bar, or Message ▸ Snooze… on macOS. Your
+  KyPost server returns it to the Inbox as unread, with a notification, when
+  it wakes. The Snoozed folder shows when each message wakes, and Unsnooze
+  brings one back now. Snoozing from the list can be undone for five seconds.
+
 - **KyPost is now Krotri Mail.** The menu bar, About window, permission
   prompts, notifications and in-app text say "Krotri Mail"; on iPhone and
   iPad the Home Screen label is "Mail". KyCalendar, KyIdentity and KyAuth are

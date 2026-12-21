@@ -40,6 +40,9 @@ final class InboxViewModel {
     /// The relay's top-level folders (it omits INBOX and Archive). Feeds the
     /// move pickers and Sent/Drafts resolution.
     private(set) var topLevelFolders: [MailFolder] = []
+    /// Wake times of the Snoozed folder's rows by server id
+    /// (`GET /api/snoozes`), for their "Until …" chip. Empty elsewhere.
+    private(set) var snoozeTimes: [String: Date] = [:]
     var selectedTab: String? {
         didSet {
             if oldValue != selectedTab { newMailCount = 0 }
@@ -201,6 +204,16 @@ final class InboxViewModel {
         InboxRules.specialFolder(of: folder)
     }
 
+    /// Whether the folder on screen is the server's Snoozed folder, where
+    /// Unsnooze replaces Snooze.
+    var isSnoozedFolder: Bool { Snooze.isSnoozedFolder(folder) }
+
+    /// Whether the account has a Snoozed folder yet; the server creates it
+    /// on the first snooze, so the folder lists show it only from then on.
+    var hasSnoozedFolder: Bool {
+        isSnoozedFolder || topLevelFolders.contains { Snooze.isSnoozedFolder($0.name) }
+    }
+
     var folderDisplayName: String {
         currentSpecialFolder?.label ?? StandardFolder.displayName(folder)
     }
@@ -255,6 +268,7 @@ final class InboxViewModel {
         loadedFolder = nil
         paintedFolder = nil
         newMailCount = 0
+        snoozeTimes = [:]
     }
 
     /// Best-effort fetch of the folder lists: Inbox and Archive children
@@ -372,20 +386,30 @@ final class InboxViewModel {
     /// closes: on its timer, when the user leaves the screen, when the app
     /// backgrounds or locks. A new action joins the same bar and restarts the
     /// window without sending what is already held.
-    func hold(_ action: MailMoveAction, serverIds: [String], target: String? = nil) {
+    func hold(_ action: MailMoveAction, serverIds: [String], target: String? = nil, wakeAt: Date? = nil) {
         var seen = Set<String>()
         let ids = serverIds.filter { !$0.isEmpty && seen.insert($0).inserted }
         guard !ids.isEmpty else { return }
         if action == .move {
             guard let target, !target.isEmpty,
-                  target.caseInsensitiveCompare(folder) != .orderedSame
+                  target.caseInsensitiveCompare(folder) != .orderedSame,
+                  !Snooze.isSnoozedFolder(target)
             else { return }
+        }
+        if action == .snooze {
+            // Inside Snoozed the relay only moves the wake time, so hiding
+            // the rows would lie; the wake time is checked again on send.
+            guard !isSnoozedFolder, let wakeAt else { return }
+            guard Snooze.isAllowed(wakeAt, now: now()) else {
+                showNotice(String(localized: "Choose a time between a minute and a year from now."))
+                return
+            }
         }
         guard ids.count <= MailRepository.maxActionIds else {
             showNotice(String(localized: "Up to \(MailRepository.maxActionIds) messages at a time"))
             return
         }
-        pending.hold(HeldMailAction(action: action, serverIds: ids, folder: folder, target: target))
+        pending.hold(HeldMailAction(action: action, serverIds: ids, folder: folder, target: target, wakeAt: wakeAt))
         undoMessage = pending.summary
         undoTask?.cancel()
         undoTask = Task { [weak self, undoWindow] in
@@ -422,6 +446,19 @@ final class InboxViewModel {
         hold(.spam, serverIds: serverIds)
     }
 
+    /// Snoozes rows of the folder on screen until `wakeAt`, held for Undo
+    /// like the other removals. Not offered inside Snoozed.
+    func snooze(serverIds: [String], until wakeAt: Date) {
+        hold(.snooze, serverIds: serverIds, wakeAt: wakeAt)
+    }
+
+    /// Brings rows of the Snoozed folder back to the Inbox now: a move, which
+    /// the server's wake then finds gone from Snoozed and forgets.
+    func unsnooze(serverIds: [String]) {
+        guard isSnoozedFolder else { return }
+        hold(.move, serverIds: serverIds, target: StandardFolder.inbox)
+    }
+
     /// Takes back every held action; nothing was sent, so nothing is undone
     /// server-side.
     func undoHeldActions() {
@@ -454,6 +491,7 @@ final class InboxViewModel {
                     messageIds: entry.serverIds,
                     from: entry.folder,
                     to: entry.target,
+                    wakeAt: entry.wakeAt,
                     source: source
                 )
                 self?.finish(entry, with: result)
@@ -493,6 +531,7 @@ final class InboxViewModel {
         inboxSubfolders = []
         archiveSubfolders = []
         topLevelFolders = []
+        snoozeTimes = [:]
         windowRows = [:]
         hasLoaded = false
         // The next account answers for itself.
@@ -512,6 +551,27 @@ final class InboxViewModel {
         if let message = result.failureMessage {
             showNotice(message)
         }
+        if entry.action == .snooze, !confirmed.isEmpty {
+            Task { await self.revealSnoozedFolder() }
+        }
+    }
+
+    /// The server makes Snoozed on the first snooze; list it from then on.
+    private func revealSnoozedFolder() async {
+        guard !hasSnoozedFolder else { return }
+        await loadSubfolders()
+    }
+
+    /// Reads the Snoozed folder's wake times. Best effort: a failure leaves
+    /// the rows without their chip, never the folder without its rows.
+    private func loadSnoozeTimes() async {
+        let requested = folder
+        let generation = accountGeneration
+        guard Snooze.isSnoozedFolder(requested),
+              let times = try? await mailRepository.snoozeTimes(),
+              generation == accountGeneration, requested == folder
+        else { return }
+        snoozeTimes = times
     }
 
     // MARK: - Older mail
@@ -570,9 +630,15 @@ final class InboxViewModel {
     /// Runs one moving action on a single message right away and reports a
     /// sentence on failure, nil on success. The row leaves the list only when
     /// the relay confirmed this id.
-    func performNow(_ action: MailMoveAction, on email: Email, to target: String? = nil) async -> String? {
+    func performNow(
+        _ action: MailMoveAction,
+        on email: Email,
+        to target: String? = nil,
+        wakeAt: Date? = nil
+    ) async -> String? {
         let result = await mailRepository.applyAction(
-            action, messageIds: [email.serverId], from: email.folder, to: target
+            action, messageIds: [email.serverId], from: email.folder, to: target,
+            wakeAt: wakeAt, now: now()
         )
         guard result.confirmedIds.contains(email.serverId) else {
             return result.failureMessage
@@ -582,6 +648,7 @@ final class InboxViewModel {
         // An opened search result leaves the results with it.
         searchResults?.removeAll { $0.id == email.id }
         rebuildTabs()
+        if action == .snooze { await revealSnoozedFolder() }
         return nil
     }
 
@@ -667,6 +734,7 @@ final class InboxViewModel {
             guard generation == accountGeneration else { return false }
             guard requested == folder else { return true }
             markRefreshed(rows)
+            if Snooze.isSnoozedFolder(requested) { await loadSnoozeTimes() }
         } catch MailSourceError.notPaired {
             guard generation == accountGeneration else { return false }
             guard requested == folder else { return true }

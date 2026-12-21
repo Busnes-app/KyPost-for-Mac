@@ -824,6 +824,31 @@ old sentence edited out.
   `SortDescriptor` cannot coalesce; every write of either date rewrites it.
   The displayed date stays `receivedAt`. An "updated" row without `wokenAt`
   means the pin was removed, so the merge writes nil through.
+- **Snooze** (`Domain/Models/Snooze.swift`, KyPost-Server `api/snooze.go`,
+  `processor/snooze.go`): `snooze` is an `/api/inbox/actions` verb carrying
+  `wakeAt` (RFC 3339 UTC, whole seconds, `Snooze.wakeAtString`) and no
+  `targetMailbox`; no other verb carries `wakeAt`. The relay moves the message
+  to the exact top-level `Snoozed` folder and back to INBOX, unread, with a
+  push, at the wake time. It is a removal like Move: held for Undo in the
+  list, at once in the reader, confirmed per id by `applyAction`.
+  - Wake times are a minute to 365 days ahead (`Snooze.isAllowed`; the
+    server takes any future time up to 366), checked again when sent.
+    `applyAction` refuses a missing or out-of-range time, and any snooze
+    from `Snoozed` (where the relay only moves the wake time, so dropping
+    the row would hide mail that did not move), without a request.
+  - Presets match the web (`lib/snooze.ts`) and Android (`WhenPicker.kt`):
+    later today (three hours on, on the hour, only before 21:00), tomorrow
+    08:00, next Monday 08:00 (a full week on a Monday), local wall-clock
+    time; a duplicate (Sunday's next week) is offered once.
+  - **Unsnooze is a Move from `Snoozed` to INBOX**, as on Android; the
+    server's wake finds it gone and drops the row. `Snoozed` is never a Move
+    target (`InboxRules.moveTargets`, `InboxViewModel.hold`): mail moved there
+    has no wake time.
+  - `GET /api/snoozes` is read only while `Snoozed` is on screen, after
+    each refresh, for the rows' "Until …" chip; it is never cached and a
+    failure only drops the chips. Ids are the folder listing's references.
+  - No offline queue: like every list action, a snooze that cannot reach
+    the relay is reported and the row comes back.
 - **A push tap forces a full resync before opening its target.** The cached row
   is fine for the list; rendering the detail screen from it can show a stale
   `bodyMode` or stale PGP state.
@@ -1239,7 +1264,9 @@ an event only when asked and syncs no calendar.
   app is a Developer ID build with no App Store to buy through in any case.
 - **The build number is the workflow run**, `<run_number>.<run_attempt>`,
   passed as `CURRENT_PROJECT_VERSION` to archive and checked in the archive
-  before upload. `project.pbxproj` keeps `1`; do not commit CI's value back.
+  before upload. `project.pbxproj` keeps a small committed counter, the same
+  in all six configurations and raised by one with each `MARKETING_VERSION`
+  bump; do not commit CI's value back.
   `scripts/verify-version.sh` checks only `MARKETING_VERSION` against the tag.
 - **The privacy manifest covers the GopenPGP archive.** The XCFramework is a
   static Go archive with no manifest of its own, so its required-reason

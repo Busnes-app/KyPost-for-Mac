@@ -86,7 +86,7 @@ nonisolated enum InboxRules {
     /// case-insensitively, minus the message's own folder. "Archive" itself is
     /// never a target: the Archive action resolves the account's real archive
     /// server-side, and a literal `Archive` move could file mail into a folder
-    /// no other client uses.
+    /// no other client uses. Neither is the server's `Snoozed`.
     static func moveTargets(
         current: String,
         inboxChildren: [String],
@@ -97,9 +97,12 @@ nonisolated enum InboxRules {
         return ([StandardFolder.inbox] + inboxChildren + topLevel + archiveChildren)
             .filter { path in
                 let key = path.lowercased()
+                // Snoozed is never a target: mail moved there has no wake
+                // time and would stay there.
                 guard !path.isEmpty,
                       key != current.lowercased(),
                       key != StandardFolder.archive.lowercased(),
+                      !Snooze.isSnoozedFolder(path),
                       !seen.contains(key)
                 else { return false }
                 seen.insert(key)

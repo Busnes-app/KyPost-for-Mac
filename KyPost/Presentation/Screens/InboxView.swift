@@ -33,6 +33,9 @@ struct InboxView: View {
 
     private var selection: Set<MailRowKey> { state.selection }
 
+    /// The rows the snooze sheet is open for.
+    @State private var snoozeRequest: SnoozeRequest?
+
 #if os(iOS)
     /// Select mode as the list's edit mode, kept in the shell state.
     private var editMode: Binding<EditMode> {
@@ -129,6 +132,14 @@ struct InboxView: View {
             folderPicker
         }
         .modifier(StackedReader(viewModel: viewModel, state: state))
+        .sheet(item: $snoozeRequest) { request in
+            SnoozePicker { wakeAt in
+                viewModel.snooze(serverIds: request.serverIds, until: wakeAt)
+                snoozeRequest = nil
+            } onCancel: {
+                snoozeRequest = nil
+            }
+        }
         .toolbar {
             // Explicit folder button — the title menu's chevron is easy to
             // miss. The split has the folder sidebar instead, and the narrow
@@ -210,18 +221,19 @@ struct InboxView: View {
             if isSelecting {
                 // A plain row while editing, so the list's own tap handling
                 // toggles the selection instead of opening the message.
-                EmailListRow(email: email, highlighted: isOpen(email))
+                EmailListRow(email: email, highlighted: isOpen(email), snoozedUntil: snoozedUntil(email))
             } else {
                 Button {
                     state.open(email)
                 } label: {
-                    EmailListRow(email: email, highlighted: isOpen(email))
+                    EmailListRow(email: email, highlighted: isOpen(email), snoozedUntil: snoozedUntil(email))
                 }
                 .buttonStyle(.plain)
             }
         }
         // Matches Android's gestures: swipe left archives, swipe right
-        // deletes (InboxActivity setupSwipeGestures). Off while selecting.
+        // deletes (InboxActivity setupSwipeGestures). Snooze sits beside
+        // Archive (Unsnooze inside Snoozed). Off while selecting.
         .swipeActions(edge: .trailing) {
             if !isSelecting {
                 Button {
@@ -230,6 +242,8 @@ struct InboxView: View {
                     Label("Archive", systemImage: "archivebox")
                 }
                 .tint(theme.accent)
+                snoozeButton(for: [email.serverId])
+                    .tint(theme.secondaryInk)
             }
         }
         .swipeActions(edge: .leading) {
@@ -257,6 +271,29 @@ struct InboxView: View {
                 }
         )
         .listRowSeparatorTint(theme.line)
+    }
+
+    private func snoozedUntil(_ email: Email) -> Date? {
+        viewModel.isSnoozedFolder ? viewModel.snoozeTimes[email.serverId] : nil
+    }
+
+    /// Snooze… everywhere but Snoozed, where it is Unsnooze: snoozing again
+    /// there only moves the wake time, and the row would wrongly vanish.
+    @ViewBuilder
+    private func snoozeButton(for serverIds: [String]) -> some View {
+        if viewModel.isSnoozedFolder {
+            Button {
+                viewModel.unsnooze(serverIds: serverIds)
+            } label: {
+                Label("Unsnooze", systemImage: "tray.and.arrow.down")
+            }
+        } else {
+            Button {
+                snoozeRequest = SnoozeRequest(serverIds: serverIds)
+            } label: {
+                Label("Snooze…", systemImage: "clock")
+            }
+        }
     }
 
     private func isOpen(_ email: Email) -> Bool {
@@ -299,6 +336,20 @@ struct InboxView: View {
                 }
             } label: {
                 Label("Move", systemImage: "folder")
+            }
+            Spacer()
+            if viewModel.isSnoozedFolder {
+                Button {
+                    runOnSelection { viewModel.unsnooze(serverIds: $0) }
+                } label: {
+                    Label("Unsnooze", systemImage: "tray.and.arrow.down")
+                }
+            } else {
+                Button {
+                    runOnSelection { snoozeRequest = SnoozeRequest(serverIds: $0) }
+                } label: {
+                    Label("Snooze", systemImage: "clock")
+                }
             }
             Spacer()
             Button {
@@ -356,6 +407,9 @@ struct InboxView: View {
         Label(SpecialFolder.sent.label, systemImage: SpecialFolder.sent.systemImage)
             .tag(specialTag(.sent))
         Label("Trash", systemImage: "trash").tag(StandardFolder.trash)
+        if viewModel.hasSnoozedFolder {
+            Label("Snoozed", systemImage: "clock").tag(Snooze.folder)
+        }
         Label("Archive", systemImage: "archivebox").tag(StandardFolder.archive)
         ForEach(viewModel.archiveSubfolders, id: \.name) { sub in
             Label(StandardFolder.displayName(sub.name), systemImage: "folder")
@@ -387,6 +441,7 @@ struct InboxView: View {
         } label: {
             Label("Move To", systemImage: "folder")
         }
+        snoozeButton(for: serverIds)
         Button {
             viewModel.markJunk(serverIds: serverIds)
         } label: {

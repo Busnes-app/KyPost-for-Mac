@@ -492,8 +492,9 @@ Domain.
   (`EmailDetailView`) and the list (`MacRootView`) each publish a
   `MessageCommands` as a focused scene value; `MessageCommands.resolve`
   takes Reply/Reply All/Forward from the reader (body readiness, the
-  client-protected gate) and Archive/Junk/Delete/Mark as Read from the list
-  (held for Undo), and disables everything while locked or unpaired. The
+  client-protected gate) and Archive/Junk/Delete/Snooze…/Unsnooze/Mark as
+  Read from the list (held for Undo), and disables everything while locked or
+  unpaired. The
   list composes only for one selected message whose body is cached and may
   be quoted. Shortcuts are Apple Mail's; Refresh moved to ⇧⌘N. **No bare ⌫
   key equivalent in a menu or the main window**: it would fire while typing
@@ -507,6 +508,19 @@ Domain.
   the iPhone the moment a message was pushed: the main thread spun in one
   Core Animation commit, re-running layout and never showing the reader
   (iOS 27.0 did not hang). `ReaderOpenTests` (UI, iOS) guards it.
+- **Snooze** (`Domain/Models/Snooze.swift`, `Components/SnoozePicker.swift`;
+  contract in `docs/agents/client-contracts.md`, "Snooze"): every list and
+  reader surface offers it where it offers Archive — the iOS trailing swipe
+  beside Archive, the iOS selection bar, row context menus on both shells,
+  the macOS list toolbar, the reader's action bar and the Message menu. Each
+  opens one `SnoozePicker` sheet (`SnoozeRequest` for list rows, a flag in the
+  reader); the list holds the snooze for Undo, the reader runs it at once.
+  **Inside `Snoozed` the same slot is Unsnooze**, never Snooze: snoozing
+  there only moves the wake time and the row would wrongly vanish. The
+  Snoozed folder row (macOS sidebar, iOS folder menu) appears once the
+  account has the folder (`InboxViewModel.hasSnoozedFolder`) and is never a
+  drop target; its rows show "Until …" from `snoozeTimes` in place of the
+  woken "Snoozed" chip.
 - **A pop-out reader owns its row** (`EmailWindowView`,
   `InboxViewModel.resolveEmail`; root "Inbox search"). Never read the main
   list from the window's body. It resolves only while `MailAccessGate` is
@@ -638,6 +652,7 @@ Recorded so they aren't re-litigated as bugs:
   open, `MailIdentityTests.swift` for the (folder, id) key,
   `MailSearchTests.swift` for search, `WideLayoutTests.swift` for the iOS
   stack/split and rail decisions, what a switch keeps, and its Undo rule,
+  `SnoozeTests.swift` for snooze presets, requests, the gate and the list,
   `ThemeContrastTests` for WCAG AA, `RemoteContentBlockingTests` for the
   reader's block against real WebKit, `ReaderWindowTests.swift` for pop-out
   rows, reader failures and the Message menu, `ComposeBlankSubjectTests` in

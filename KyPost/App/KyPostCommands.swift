@@ -78,6 +78,8 @@ struct KyPostCommands: Commands {
                 .keyboardShortcut("a", modifiers: [.command, .control])
             item("Move to Junk", message.junk)
                 .keyboardShortcut("j", modifiers: [.command, .shift])
+            item("Snooze…", message.snooze)
+            item("Unsnooze", message.unsnooze)
             item("Mark as Read", message.markRead)
                 .keyboardShortcut("u", modifiers: [.command, .shift])
             Divider()
