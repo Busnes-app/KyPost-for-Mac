@@ -54,6 +54,14 @@ protocol MailSource: Sendable {
     /// Moves messages to Junk (Android MailAction.SPAM).
     @discardableResult
     func markSpam(messageIds: [String], mailbox: String) async throws -> MailActionReport
+    /// Snoozes messages until `wakeAt`: the relay moves them to its
+    /// `Snoozed` folder and back to INBOX, unread, when they wake
+    /// (`api/snooze.go`). Never sent from `Snoozed` itself, where the relay
+    /// only moves the wake time and the message stays put.
+    @discardableResult
+    func snooze(messageIds: [String], mailbox: String, wakeAt: Date) async throws -> MailActionReport
+    /// The messages still snoozed, with their wake times (`GET /api/snoozes`).
+    func listSnoozes() async throws -> [SnoozedMessage]
     /// Flags messages read on the server so the state syncs across devices.
     func markRead(messageIds: [String], mailbox: String) async throws
     /// Attachment metadata for one message (fetched lazily on open; the
@@ -170,12 +178,14 @@ nonisolated struct MailPgpFields: Equatable, Sendable {
 }
 
 /// The list actions that take a message out of its folder, as the relay's
-/// `/api/inbox/actions` verbs.
+/// `/api/inbox/actions` verbs. `move` carries a target folder and `snooze` a
+/// wake time; the others carry neither.
 nonisolated enum MailMoveAction: String, Hashable, Sendable {
     case archive
     case delete
     case spam
     case move
+    case snooze
 }
 
 /// What `POST /api/inbox/actions` reported for one request

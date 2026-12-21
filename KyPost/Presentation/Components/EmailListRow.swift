@@ -53,6 +53,8 @@ struct EmailListRow: View {
     /// The split's open message, drawn on `accentSoft`: secondary text moves
     /// to `ink`, because `secondaryInk` falls below 4.5:1 on that tint.
     var highlighted = false
+    /// In the Snoozed folder, when this message wakes (`GET /api/snoozes`).
+    var snoozedUntil: Date? = nil
 
     private var secondaryInk: Color { highlighted ? theme.ink : theme.secondaryInk }
 
@@ -97,7 +99,9 @@ struct EmailListRow: View {
                         .foregroundStyle(theme.inkStrong)
                         .lineLimit(1)
                     Spacer()
-                    if email.wokenAt != nil {
+                    if let snoozedUntil {
+                        chip(Text(Snooze.untilLabel(snoozedUntil, now: today)))
+                    } else if email.wokenAt != nil {
                         chip(Text("Snoozed"))
                     }
                     // Time for today, a medium date otherwise, blank when the

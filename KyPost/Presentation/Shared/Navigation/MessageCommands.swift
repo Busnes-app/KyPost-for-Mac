@@ -17,6 +17,10 @@ struct MessageCommands {
     var archive: (() -> Void)?
     var junk: (() -> Void)?
     var delete: (() -> Void)?
+    /// Opens the snooze sheet. Nil inside Snoozed, which offers `unsnooze`.
+    var snooze: (() -> Void)?
+    /// Moves the message out of Snoozed to the Inbox now.
+    var unsnooze: (() -> Void)?
     var markRead: (() -> Void)?
 
     /// Every item disabled.
@@ -27,9 +31,10 @@ struct MessageCommands {
     ///
     /// Reply, Reply All and Forward come from the reader when there is one:
     /// it knows whether the body has arrived and whether the message may be
-    /// quoted at all. Archive, Junk, Delete and Mark as Read come from the
-    /// list when there is one, so they are held for Undo like the list's own
-    /// buttons; a pop-out has no list and acts at once, like its toolbar.
+    /// quoted at all. Archive, Junk, Delete, Snooze, Unsnooze and Mark as
+    /// Read come from the list when there is one, so they are held for Undo
+    /// like the list's own buttons; a pop-out has no list and acts at once,
+    /// like its toolbar.
     /// Nothing at all while the app is locked or unpaired.
     static func resolve(
         reader: MessageCommands?,
@@ -45,6 +50,8 @@ struct MessageCommands {
             archive: list?.archive ?? reader?.archive,
             junk: list?.junk ?? reader?.junk,
             delete: list?.delete ?? reader?.delete,
+            snooze: list?.snooze ?? reader?.snooze,
+            unsnooze: list?.unsnooze ?? reader?.unsnooze,
             markRead: list?.markRead ?? reader?.markRead
         )
     }

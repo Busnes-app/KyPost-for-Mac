@@ -1,6 +1,51 @@
 {
   "sourceLanguage" : "en",
   "strings" : {
+    "Snooze" : {
+
+    },
+    "Snooze…" : {
+
+    },
+    "Unsnooze" : {
+
+    },
+    "Snooze until" : {
+
+    },
+    "Later today" : {
+
+    },
+    "Tomorrow morning" : {
+
+    },
+    "Next week" : {
+
+    },
+    "Pick a date and time" : {
+
+    },
+    "Choose a time between a minute and a year from now." : {
+
+    },
+    "This message is already snoozed." : {
+
+    },
+    "Until %@" : {
+
+    },
+    "Snooze until later" : {
+
+    },
+    "Return to the Inbox now" : {
+
+    },
+    "Snooze the selected emails until later" : {
+
+    },
+    "Return the selected emails to the Inbox now" : {
+
+    },
     "Finish encryption setup" : {
 
     },

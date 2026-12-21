@@ -68,6 +68,8 @@ struct MacRootView: View {
     /// folder takes its messages with it, so it gets a confirmation rather
     /// than firing straight off a context-menu click.
     @State private var folderPendingDelete: String?
+    /// The rows the snooze sheet is open for.
+    @State private var snoozeRequest: SnoozeRequest?
     /// When off, the email preview pane is hidden and reading happens in
     /// pop-out windows (double-click). Contacts always keep their detail pane.
     @AppStorage("macShowPreviewPane") private var showPreviewPane = true
@@ -106,6 +108,15 @@ struct MacRootView: View {
         }
         .sheet(item: $folderPrompt) { _ in
             folderPromptSheet.environment(\.theme, theme)
+        }
+        .sheet(item: $snoozeRequest) { request in
+            SnoozePicker { wakeAt in
+                inboxViewModel.snooze(serverIds: request.serverIds, until: wakeAt)
+                snoozeRequest = nil
+            } onCancel: {
+                snoozeRequest = nil
+            }
+            .environment(\.theme, theme)
         }
         .confirmationDialog(
             folderPendingDelete.map { "Delete \(StandardFolder.displayName($0))?" } ?? "",
@@ -232,6 +243,13 @@ struct MacRootView: View {
                 folderRow(path: StandardFolder.junk, icon: "xmark.bin", indented: true)
                 specialFolderRow(.sent)
                 folderRow(path: StandardFolder.trash, icon: "trash", indented: true)
+                // Once the server has made it, on the first snooze. Never a
+                // drop target: mail moved there has no wake time.
+                if inboxViewModel.hasSnoozedFolder {
+                    Label("Snoozed", systemImage: "clock")
+                        .padding(.leading, 12)
+                        .tag(MacSection.folder(name: Snooze.folder))
+                }
                 folderRow(path: StandardFolder.archive, icon: "archivebox", indented: false)
                 ForEach(inboxViewModel.archiveSubfolders, id: \.name) { sub in
                     folderRow(
@@ -361,7 +379,7 @@ struct MacRootView: View {
                 ScrollViewReader { proxy in
                     List(selection: cappedSelection) {
                         ForEach(inboxViewModel.filteredEmails) { email in
-                            EmailListRow(email: email)
+                            EmailListRow(email: email, snoozedUntil: snoozedUntil(email))
                                 .draggable(dragPayload(for: email))
                                 .tag(email)
                                 .listRowBackground(theme.bg)
@@ -404,6 +422,7 @@ struct MacRootView: View {
                         } label: {
                             Label("Move To", systemImage: "folder")
                         }
+                        snoozeMenuItem(for: selection)
                         Button {
                             runMailAction(on: selection) { inboxViewModel.markJunk(serverIds: $0) }
                         } label: {
@@ -457,6 +476,13 @@ struct MacRootView: View {
                 }
                 .help("Archive the selected emails")
                 .disabled(selectedEmails.isEmpty)
+            }
+            ToolbarItem {
+                snoozeMenuItem(for: selectedEmails)
+                    .help(inboxViewModel.isSnoozedFolder
+                        ? "Return the selected emails to the Inbox now"
+                        : "Snooze the selected emails until later")
+                    .disabled(selectedEmails.isEmpty)
             }
             ToolbarItem {
                 Button {
@@ -647,6 +673,42 @@ struct MacRootView: View {
         return ids.joined(separator: "\n")
     }
 
+    private func snoozedUntil(_ email: Email) -> Date? {
+        inboxViewModel.isSnoozedFolder ? inboxViewModel.snoozeTimes[email.serverId] : nil
+    }
+
+    /// Snooze… everywhere but Snoozed, where it is Unsnooze: snoozing again
+    /// there only moves the wake time, and the row would wrongly vanish.
+    @ViewBuilder
+    private func snoozeMenuItem(for emails: Set<Email>) -> some View {
+        if inboxViewModel.isSnoozedFolder {
+            Button {
+                unsnoozeEmails(emails)
+            } label: {
+                Label("Unsnooze", systemImage: "tray.and.arrow.down")
+            }
+        } else {
+            Button {
+                snoozeEmails(emails)
+            } label: {
+                Label("Snooze…", systemImage: "clock")
+            }
+        }
+    }
+
+    /// Opens the snooze sheet for these rows; they stay selected until a
+    /// time is picked, so Cancel leaves the list as it was.
+    private func snoozeEmails(_ emails: Set<Email>) {
+        let keys = Set(emails.map(\.id))
+        let ids = inboxViewModel.filteredEmails.filter { keys.contains($0.id) }.map(\.serverId)
+        guard !ids.isEmpty else { return }
+        snoozeRequest = SnoozeRequest(serverIds: ids)
+    }
+
+    private func unsnoozeEmails(_ emails: Set<Email>) {
+        runMailAction(on: emails) { inboxViewModel.unsnooze(serverIds: $0) }
+    }
+
     private func deleteEmails(_ emails: Set<Email>) {
         runMailAction(on: emails) { inboxViewModel.delete(serverIds: $0) }
     }
@@ -710,6 +772,8 @@ struct MacRootView: View {
             archive: { runMailAction(on: selection) { inboxViewModel.archive(serverIds: $0) } },
             junk: { runMailAction(on: selection) { inboxViewModel.markJunk(serverIds: $0) } },
             delete: { deleteEmails(selection) },
+            snooze: inboxViewModel.isSnoozedFolder ? nil : { snoozeEmails(selection) },
+            unsnooze: inboxViewModel.isSnoozedFolder ? { unsnoozeEmails(selection) } : nil,
             markRead: selection.allSatisfy(\.read) ? nil : {
                 Task { await inboxViewModel.markRead(serverIds: selection.map(\.serverId)) }
             }

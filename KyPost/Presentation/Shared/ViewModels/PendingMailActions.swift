@@ -17,9 +17,16 @@ nonisolated struct HeldMailAction: Equatable, Sendable {
     var serverIds: [String]
     var folder: String
     var target: String?
+    /// `.snooze`'s wake time, fixed when the user picked it.
+    var wakeAt: Date? = nil
 
     var keys: Set<MailRowKey> {
         Set(serverIds.map { MailRowKey(folder: folder, serverId: $0) })
+    }
+
+    /// Unsnooze is a move out of Snoozed to the Inbox, so it says so.
+    var isUnsnooze: Bool {
+        action == .move && Snooze.isSnoozedFolder(folder) && target == StandardFolder.inbox
     }
 
     var verb: String {
@@ -27,7 +34,8 @@ nonisolated struct HeldMailAction: Equatable, Sendable {
         case .archive: String(localized: "Archive")
         case .delete: String(localized: "Delete")
         case .spam: String(localized: "Junk")
-        case .move: String(localized: "Move")
+        case .move: isUnsnooze ? String(localized: "Unsnooze") : String(localized: "Move")
+        case .snooze: String(localized: "Snooze")
         }
     }
 }

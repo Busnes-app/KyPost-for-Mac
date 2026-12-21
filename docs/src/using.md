@@ -4,6 +4,8 @@
 
 Select a folder or keyword tab, open a message, and use Compose, Reply, Reply All or Forward. On macOS, double-click opens a message window; Command-N starts a message. Save Draft uses the account's supported custody mode and keeps the composer open on failure.
 
+To deal with a message later, choose Snooze (beside Archive, or swipe left on iOS) and pick a time. It comes back to the Inbox as unread when it wakes. The Snoozed folder lists what is waiting and when; Unsnooze brings a message back now.
+
 A send that times out may already have succeeded. Check Sent before explicitly retrying. Use contact sync to reconcile relay contacts with Apple Contacts, granting access only when you want that integration.
 
 ## Encrypted mail

@@ -61,6 +61,8 @@ struct EmailDetailView: View {
     @State private var forwardTask: Task<Void, Never>?
     /// A moving action is in flight; its buttons wait for the answer.
     @State private var isActing = false
+    /// The snooze sheet for this message.
+    @State private var showsSnoozePicker = false
     /// Why the relay did not move this message; non-nil shows an alert.
     @State private var actionFailure: String?
     /// The body fetched on open for a row that arrived without one (older
@@ -198,6 +200,15 @@ struct EmailDetailView: View {
             // is a Keychain read.
             delete: { if keyboardActionsAllowed { act(.delete) } }
         ))
+        .sheet(isPresented: $showsSnoozePicker) {
+            SnoozePicker { wakeAt in
+                showsSnoozePicker = false
+                act(.snooze, wakeAt: wakeAt)
+            } onCancel: {
+                showsSnoozePicker = false
+            }
+            .environment(\.theme, theme)
+        }
 #if os(iOS)
         // The mail actions live in the bottom bar; hide the app tab bar
         // while reading so the two don't stack. Only in the stack: in the
@@ -308,8 +319,12 @@ struct EmailDetailView: View {
         }
     }
 
-    /// The seven mail actions, in Android's order: reply, reply all, forward,
-    /// archive, move, junk, delete.
+    /// Whether this message sits in the server's Snoozed folder, where
+    /// Unsnooze replaces Snooze.
+    private var isInSnoozed: Bool { Snooze.isSnoozedFolder(email.folder) }
+
+    /// The eight mail actions, in Android's order: reply, reply all, forward,
+    /// archive, move, snooze (unsnooze in Snoozed), junk, delete.
     @ViewBuilder
     private var mailActionButtons: some View {
         // Not `.disabled`: a disabled button cannot say why it is disabled.
@@ -358,6 +373,23 @@ struct EmailDetailView: View {
         }
         .help("Move to another folder")
         .disabled(isActing)
+        if isInSnoozed {
+            Button {
+                act(.move, to: StandardFolder.inbox)
+            } label: {
+                Label("Unsnooze", systemImage: "tray.and.arrow.down")
+            }
+            .help("Return to the Inbox now")
+            .disabled(isActing)
+        } else {
+            Button {
+                showsSnoozePicker = true
+            } label: {
+                Label("Snooze", systemImage: "clock")
+            }
+            .help("Snooze until later")
+            .disabled(isActing)
+        }
         Button {
             act(.spam)
         } label: {
@@ -386,6 +418,8 @@ struct EmailDetailView: View {
             archive: movable ? { act(.archive) } : nil,
             junk: movable ? { act(.spam) } : nil,
             delete: movable ? { act(.delete) } : nil,
+            snooze: movable && !isInSnoozed ? { showsSnoozePicker = true } : nil,
+            unsnooze: movable && isInSnoozed ? { act(.move, to: StandardFolder.inbox) } : nil,
             // Opening the message already marked it read.
             markRead: nil
         )
@@ -394,11 +428,11 @@ struct EmailDetailView: View {
     /// Runs a moving action now — the reader's actions are not undoable —
     /// and leaves the screen only once the relay confirmed this message. A
     /// rejection keeps the reader open and says why.
-    private func act(_ action: MailMoveAction, to target: String? = nil) {
+    private func act(_ action: MailMoveAction, to target: String? = nil, wakeAt: Date? = nil) {
         guard !isActing else { return }
         isActing = true
         Task {
-            let failure = await inboxViewModel.performNow(action, on: email, to: target)
+            let failure = await inboxViewModel.performNow(action, on: email, to: target, wakeAt: wakeAt)
             isActing = false
             if let failure {
                 actionFailure = failure
