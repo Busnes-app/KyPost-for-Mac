@@ -278,6 +278,18 @@ import Testing
         #expect(await service.keylessRecipients(among: ["bob@example.com"], as: pairedAccount).isEmpty)
     }
 
+    /// The addresses are the message's: only its own account's server sees them.
+    @Test func anotherAccountsServerIsNotAsked() async throws {
+        let calls = Box(0)
+        let service = try makeService { _ in calls.mutate { $0 += 1 } }
+        let other = MailAccount(sub: "u2", srv: server)
+        #expect(await service.keylessRecipients(among: ["bob@example.com"], as: other).isEmpty)
+        #expect(await service.keylessRecipients(among: ["bob@example.com"], as: nil).isEmpty)
+        #expect(calls.value == 0)
+        _ = await service.keylessRecipients(among: ["bob@example.com"], as: pairedAccount)
+        #expect(calls.value == 1)
+    }
+
     @Test func anEmptyAddressListSkipsTheCallEntirely() async throws {
         let calls = Box(0)
         let service = try makeService { _ in calls.mutate { $0 += 1 } }
