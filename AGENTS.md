@@ -198,7 +198,7 @@ When the user requests a durable behavior change, record it here or in the relev
 - `docs/agents/client-contracts.md` - client security, storage, mail, contacts, calendar, branding and release contracts; read before editing client behavior or release configuration.
 ## Product icon
 
-App/launcher assets use the Busnes.app-site Systems stamp family. Regenerate platform sizes from the matching master in `../Busnes.app-site`; preserve resource names and adaptive foreground safe margins. This asset update does not change native theme defaults.
+App icons are the Krotri mark on Heather, matching the Android app. `Brand/icon.svg` is the only source; `swift scripts/render-icons.swift` writes every size and the iOS dark and tinted icons.
 
 
 ## README and topic guides

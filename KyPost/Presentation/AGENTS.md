@@ -19,28 +19,29 @@ Domain.
 
 ## Local Contracts
 
-- **Themes are ky-ui's six light/dark pairs** (`AppTheme.pairs`, ky-ui
-  0.11.0 `THEME_PAIRS`): Busnes, Matter, Ocean, Forest, Ky, Nord, hex for hex
-  with ky-ui `themes.js` and `tokens.css`, opaque (the Busnes `line` and
-  Nord's `accentSoft` are composites over `panel`). `ThemeManager` saves the
+- **Themes are a Krotri build's six light/dark pairs** (`AppTheme.pairs`, ky-ui
+  0.22.0 `pairsForBrand('krotri')`): Heather, Matter, Keystone, Forest, Damson, Nord, hex for hex
+  with ky-ui `themes.js` and `tokens.css`, opaque (Nord's
+  `accentSoft` is a composite over `panel`). `ThemeManager` saves the
   pair ID (`theme.pair`) and the mode (`theme.mode`: System, the default, or
-  a forced Light or Dark). **`AppTheme.defaultPair` (Busnes, following the
+  a forced Light or Dark). **`AppTheme.defaultPair` (Heather, following the
   system) is the only fallback**: a fresh install, an unknown saved pair and
-  a removed palette all resolve to it.
+  a removed palette all resolve to it. A saved `busnes-pair` becomes Heather and
+  keeps its mode (`AppTheme.savedPair`).
 - **Saved single-palette names migrate on read** (`AppTheme.migrate`): the
   old `theme.selectedName` is read only when no pair is saved and is never
-  written or removed. Busnes Light/Dark keep Busnes with that half forced;
-  Light/Dark Matter, White Cliffs, Ocean, Forest, Polished Ky and Patina Ky
+  written or removed. Busnes Light/Dark become Heather with that half forced;
+  Light/Dark Matter and Forest
   keep their pair with that half forced; everything else (Tropics, Tropic
-  Night, Coffee, Cyber Punk, Neon Purple, Space, Sky, Sun, unknown) resets
-  to Busnes following the system. `ThemeManagerTests` holds the table.
+  Night, Coffee, Cyber Punk, Neon Purple, Space, Sky, Sun, Ocean, White Cliffs,
+  Polished Ky, Patina Ky, unknown) resets to Heather following the system. `ThemeManagerTests` holds the table.
 - **Every scene root uses `.themed(themeManager)`**: it injects the half,
   forces the mode (`.preferredColorScheme` on iOS; `NSApp.appearance` on
   macOS, where `.preferredColorScheme(nil)` does not return a window to the
   system's), and reports the system appearance back while the mode is
   System. Never read `colorScheme` to pick a palette elsewhere.
 - **Status colours are per half and never the accent** (ky-ui 0.8.0):
-  `theme.danger` (a cool crimson), `warning`, `success` (teal on Forest;
+  `theme.danger` (a cool crimson; vermilion on Damson), `warning`, `success` (teal on Forest;
   Nord has its own), each with a `*Soft` tint at 12% over `panel`. A status
   is never colour alone: use `StatusText` (icon + words), an icon beside
   its words, or `StatusBadgeView`'s dot. Failure toasts pass `kind:`.
@@ -671,7 +672,7 @@ Recorded so they aren't re-litigated as bugs:
   reaches them) and look at the result.
 - Themes and the rail on screen: `KyPost UITests/ThemeCaptureTests`, a
   capture run like `ScreenshotTests` (skips unless `KYPOST_SCREENSHOTS=1`;
-  `KYPOST_THEME_ARGS` such as `-theme.pair|ocean-pair|-theme.mode|dark`,
+  `KYPOST_THEME_ARGS` such as `-theme.pair|keystone-pair|-theme.mode|dark`,
   `KYPOST_ORIENTATION`, `KYPOST_CAPTURE_DIR`). Writes the inbox, Settings →
   Theme and a message.
 - The iOS layouts: launch the demo build (`-KyPostDemo`) on an iPad and an

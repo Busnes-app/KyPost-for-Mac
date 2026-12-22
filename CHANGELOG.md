@@ -4,6 +4,10 @@
 
 ### Changed
 
+- **New icon and the Krotri Heather theme.** Heather replaces Busnes as the default
+  theme, Keystone replaces Ocean and Damson replaces Ky, matching the other Krotri apps.
+  If you used Busnes, your light or dark choice is kept; Ocean and Ky become Heather.
+
 - **Device enrollment encryption uses Apple's CryptoKit.** X-Wing (ML-KEM-768 with
   X25519) moved from the bundled Go library to the system's. The format is the same, so
   enrolled devices stay enrolled. Encrypted mail still uses GopenPGP, because CryptoKit

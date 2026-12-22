@@ -45,11 +45,11 @@ final class ThemeManager {
         mode = saved.mode
     }
 
-    /// A saved pair and mode; else the migrated legacy name; else Busnes,
+    /// A saved pair and mode; else the migrated legacy name; else Heather,
     /// following the system. An unknown pair or mode resets to the default.
     static func restore(from defaults: UserDefaults) -> (pair: ThemePair, mode: AppearanceMode) {
         if let id = defaults.string(forKey: pairKey) {
-            guard let pair = AppTheme.pair(id: id) else { return (AppTheme.defaultPair, .system) }
+            guard let pair = AppTheme.savedPair(id: id) else { return (AppTheme.defaultPair, .system) }
             let mode = defaults.string(forKey: modeKey).flatMap(AppearanceMode.init(rawValue:)) ?? .system
             return (pair, mode)
         }
@@ -107,7 +107,7 @@ final class ThemeManager {
 }
 
 extension EnvironmentValues {
-    /// The active palette; Busnes Light until the app injects one.
+    /// The active palette; Heather Light until the app injects one.
     @Entry var theme: ThemePalette = AppTheme.defaultPair.light
 }
 

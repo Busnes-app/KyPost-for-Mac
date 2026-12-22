@@ -1205,11 +1205,11 @@ an event only when asked and syncs no calendar.
 
 - **Display names come from the suite brand config, never a literal.**
   `Brand/brand.json` and `Brand/brand-build.json` are copies from ky-ui
-  (86e6249), with `strings.operatorLine` from ky-ui 0.19.1. `scripts/generate-brand.py` writes
+  (a24f350, 0.22.0), Krotri profile. `scripts/generate-brand.py` writes
   `Brand/Brand.xcconfig` (`KY_BRAND_NAME`, `KY_BRAND_LAUNCHER_LABEL`; the
   project-level base configuration), `KyPost/en.lproj/InfoPlist.strings` and
   `KyPost/App/Brand.swift` from `brand-build.json`; all are committed, and CI's `no-binaries` job runs it
-  with `--check`. Refresh: copy ky-ui's `src/brand.json`, run
+  with `--check`. Refresh: copy ky-ui's `src/brand-krotri.json` to `Brand/brand.json`, run
   `node <ky-ui>/scripts/brand.mjs Brand/brand.json > Brand/brand-build.json`,
   then the script.
 - Swift text names the product as `\(Brand.name)` (other suite products:
