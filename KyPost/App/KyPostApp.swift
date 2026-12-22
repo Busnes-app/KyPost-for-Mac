@@ -94,6 +94,12 @@ struct KyPostApp: App {
                 .lockCover(theme: themeManager.palette)
                 .protectedFromCapture()
                 .modifier(CloseOnHostileLocationProtection(draft: $draft))
+                // Archived with the prefill, so a window restored after another
+                // account was paired still knows whose it is.
+                .onAppear {
+                    guard draft != nil, draft?.account == nil else { return }
+                    draft?.account = try? graph.securePairingStore.loadActiveAccount()
+                }
         }
         .defaultSize(width: 640, height: 560)
 

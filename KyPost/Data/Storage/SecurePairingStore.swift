@@ -255,6 +255,18 @@ final class SecurePairingStore: @unchecked Sendable {
         return (sub, srv)
     }
 
+    /// `loadAccount`, or nil once an account teardown retired it.
+    func loadActiveAccount() throws -> MailAccount? {
+        lock.lock()
+        defer { lock.unlock() }
+        guard let account = try loadAccount() else { return nil }
+        if let retired, retired.sub == account.sub, retired.srv == account.srv,
+           retired.pairedAt == storedPairedAt() {
+            return nil
+        }
+        return MailAccount(sub: account.sub, srv: account.srv)
+    }
+
     /// Marks the stored pairing as torn down: `loadActivePairing` refuses it
     /// until another pairing is saved. A pairing to another account stores
     /// the new pairing only after the whole teardown has run, so the old one

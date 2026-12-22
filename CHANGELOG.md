@@ -49,6 +49,14 @@
   replaced meanwhile. Before sending an encrypted message or saving an
   encrypted draft, the app also checks that the key on this device is your
   account's current one, and again after you unlock the key.
+- **A message is only sent from the account it was written for.** A New Email
+  window that stays open while you remove the pairing or pair another account
+  no longer sends or saves through the new one. Your text stays, the window
+  says which account it was for, and Copy Message lets you keep it. This also
+  covers windows macOS reopens after a restart.
+- **"Encryption is set up" is only said while it is true.** If the key is
+  removed while setup is finishing, the app no longer reports it as set up,
+  and tells your server again that it is not.
 
 ## 0.6.1 — 2026-11-17
 

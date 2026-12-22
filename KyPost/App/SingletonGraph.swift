@@ -107,12 +107,14 @@ final class SingletonGraph {
         )
     }
 
-    /// Builds a client-encrypted sender, or nil when unpaired.
+    /// Builds a client-encrypted sender, or nil when `account` is not the
+    /// paired one.
     ///
     /// Per send rather than cached, for the same reason as the reader: a
     /// re-pair between attempts must not reuse stale credentials.
-    func makeClientEncryptedSender(accountAddress: String) -> ClientEncryptedSender? {
-        guard let pairing = try? securePairingStore.loadPairing() else { return nil }
+    func makeClientEncryptedSender(accountAddress: String, as account: MailAccount?) -> ClientEncryptedSender? {
+        guard let pairing = try? securePairingStore.loadActivePairing(), MailAccount(pairing) == account
+        else { return nil }
         let auth = RelayAuth(pairing: pairing)
         return ClientEncryptedSender(
             opener: DeviceVaultOpener(vault: enrollmentVault, inspector: pgpCrypto),
@@ -143,10 +145,11 @@ final class SingletonGraph {
         return { await client.identityFingerprint() }
     }
 
-    /// Builds a client-encrypted draft saver, or nil when unpaired. Per save,
-    /// like the sender.
-    func makeClientEncryptedDraftSaver(accountAddress: String) -> ClientEncryptedDraftSaver? {
-        guard let pairing = try? securePairingStore.loadPairing() else { return nil }
+    /// Builds a client-encrypted draft saver, or nil when `account` is not the
+    /// paired one. Per save, like the sender.
+    func makeClientEncryptedDraftSaver(accountAddress: String, as account: MailAccount?) -> ClientEncryptedDraftSaver? {
+        guard let pairing = try? securePairingStore.loadActivePairing(), MailAccount(pairing) == account
+        else { return nil }
         return ClientEncryptedDraftSaver(
             opener: DeviceVaultOpener(vault: enrollmentVault, inspector: pgpCrypto),
             transport: ClientEncryptedDraftClient(
@@ -183,8 +186,23 @@ final class SingletonGraph {
             hasDeviceCredential: { vault.hasDeviceCredential },
             deferReport: { vault.markReportPending() },
             reportSettled: { vault.clearReportPending() },
+            removalWon: {
+                Task { @MainActor in
+                    // The current graph: Hostile Location Protection rebuilt it.
+                    SingletonGraph.shared.oweRemovalReport(for: pairing)
+                    PushLifecycle.runEnrollmentReporter()
+                }
+            },
             onState: onState
         )
+    }
+
+    /// Marks "not enrolled" as owed to the server, for the reporter. With the
+    /// pairing gone there is no device row to correct. A new enrollment clears
+    /// the marker when it stores its key.
+    func oweRemovalReport(for pairing: Pairing) {
+        guard (try? securePairingStore.loadActiveAccount()) == MailAccount(pairing) else { return }
+        enrollmentVault.markTeardownReport()
     }
 
     /// Stores for `pairing`'s account only while that is the account stored.

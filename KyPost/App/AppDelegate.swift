@@ -11,7 +11,7 @@ import os
 
 /// Shared launch/lifecycle logic used by both platform delegates.
 @MainActor
-private enum PushLifecycle {
+enum PushLifecycle {
     /// Retained for the life of the process. A dispatch source stops watching
     /// as soon as its last reference goes, so this cannot be a local.
     static var memoryPressureWatch: MemoryPressureWatch?

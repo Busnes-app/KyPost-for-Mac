@@ -51,6 +51,10 @@ struct VaultSealer: EnrollmentSealer {
         }
     }
 
+    func isCurrent() -> Bool {
+        (try? whileStillPaired {}) != nil
+    }
+
     /// Everything an enrollment writes goes through here. It and
     /// `EnrollmentVault.destroy` take turns, so `write` never prompts
     /// (`EnrollmentVault.restoringPublicKey`). It writes nothing once the

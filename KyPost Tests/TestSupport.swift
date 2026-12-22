@@ -61,6 +61,17 @@ nonisolated final class Box<T>: @unchecked Sendable {
     }
 }
 
+/// The account `makePairedStore` pairs.
+nonisolated let pairedAccount = MailAccount(sub: "u1", srv: server)
+
+/// Pairs `sub`, as a finished registration does.
+nonisolated func pairAccount(_ sub: String, in store: SecurePairingStore, srv: String = server) throws {
+    try store.savePairing(Pairing(
+        sub: sub, deviceSecret: "s-\(sub)", srv: srv, registrationUrl: nil,
+        pairingToken: "pt-\(UUID().uuidString)", lastDeviceId: nil, pairedAt: Date()
+    ))
+}
+
 /// A `SecurePairingStore` on a keychain scoped to this test, paired unless
 /// `paired` is false. The scratch service name keeps parallel suites from
 /// reading each other's pairing.

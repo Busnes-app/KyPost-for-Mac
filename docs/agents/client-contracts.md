@@ -76,6 +76,23 @@ Each rule below is a defect someone already found once.
   checked first, then `pgpStateChanged` — and are their own `ClientSendOutcome`
   rows, each with its own sentence naming re-enrollment. Never by prose.
 
+### A compose window belongs to one account (`ComposeViewModel.account`)
+
+- **Bound when it opens, by `sub` and server** (`MailAccount`), not by
+  `pairedAt`: pairing the same account again is not a change. A window opened
+  while unpaired takes the first account paired. macOS archives it in
+  `ComposeDraft.account`, so a restored window still knows whose it is.
+- **Every request a window makes names its account**: send, both drafts, the
+  recipient key check, the encrypted sender. The pairing read that
+  authenticates is the one compared (`MailRepository.makeSource(as:)`,
+  `makeClientEncryptedSender(accountAddress:as:)`), so a change during an
+  `await` stops the request too. A new request takes the account and compares
+  it; checking in the view is not enough.
+- **After a change nothing is lost and nothing goes out.** The text stays, a
+  notice names the account it was written for, and Copy Message copies
+  recipients, subject and text. A wipe and Hostile Location Protection close
+  the windows instead.
+
 ### Keys pinned on this device (`Data/Storage/RecipientPinStore.swift`)
 
 The minimal port of Android's `recipient_pins` (#191). This client had no
@@ -523,15 +540,16 @@ Device envelopes (KyPost-Server #199/#201/#210):
   enrollment began (`erasureCount`) or the stored pairing's `sub` or server
   differs. The record is also not stored when the app locked since the envelope
   was opened (`EnrollmentSession.epoch`).
-- **Everything that creates or stores key material holds the vault's lock, and
-  nothing prompts under it.** `destroy` takes the same lock and can run on the
-  main thread. Migration (`reseal`) seals, and so may create the device key,
+- **The vault writes key material only under its lock, and nothing prompts
+  under it.** `destroy` takes the same lock and can run on the main thread. Migration (`reseal`) seals, and so may create the device key,
   only if no `destroy` ran since before the old record was read. When the
   X-Wing seed is here and its public item is not, `publicKey()` throws
   `publicKeyMissing`; `EnrollmentVault.restoringPublicKey` recovers it under
   presence with nothing locked and runs the write again, which repeats its
-  checks before it puts the public item back. `XWingKeyStore` has a lock of
-  its own for its two items, and a bare seed is not rewritten after a `delete`.
+  checks before it puts the public item back. The one write outside that lock is
+  `XWingKeyStore` wrapping a bare seed: it holds the store's own lock for its
+  two items, as `delete` does, and a bare seed is not rewritten after a
+  `delete`.
 - **An unfinished erase is remembered.** `destroy` sets
   `enrollment.eraseUnfinished` before its first deletion and removes it only
   after every one succeeded, so a failed deletion or a crash still counts after
@@ -540,6 +558,12 @@ Device envelopes (KyPost-Server #199/#201/#210):
   creates one, so a device that never had an account still pairs at once. A new
   Keychain item or key of the vault is deleted there and counted in
   `mayHoldKey`.
+- **"Enrolled" is checked right before it is said** (`EnrollmentSealer.isCurrent`),
+  to the server and on screen. If the key was removed or the account left, the
+  ceremony ends as `pairingEnded` does and claims nothing. A removal while the
+  report is on its way may have reported "not enrolled" first, so
+  `oweRemovalReport` marks the teardown again and runs the reporter: the server
+  ends at what is true. Only while that account is still paired.
 - **Acknowledge with metadata.** A keyring is confirmed as
   `{encryptionEnrolled, envelopeVersion, materialGeneration, fingerprint}`
   with the delivered version (5, or 3 from a record stored before v3 was

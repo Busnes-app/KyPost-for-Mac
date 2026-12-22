@@ -188,6 +188,7 @@ struct ComposeView: View {
         // Its own modifier: inline, it pushed this body past what the
         // Xcode 26 type checker finishes in time.
         .modifier(UnthreadedSendAlert(viewModel: viewModel))
+        .modifier(AccountChangeWatch(viewModel: viewModel))
         // Every Send (button, ⌘↩) goes through `send`, which raises this for a
         // blank subject. Add Subject is the default, so a reflexive Return
         // goes back to editing rather than out. An alert, not a confirmation
@@ -336,6 +337,18 @@ struct ComposeView: View {
 
     @ViewBuilder
     private var attachmentsAndNotices: some View {
+        if let notice = viewModel.accountLeftNotice {
+            messageLine(notice, color: theme.ink)
+            HStack {
+                Spacer()
+                Button("Copy Message") { copyToPasteboard(viewModel.copyText) }
+                    .font(AppFont.ui(12, weight: .medium))
+                    .disabled(isLocked)
+            }
+            .padding(.horizontal)
+            .padding(.bottom, 8)
+        }
+
         if !viewModel.attachments.isEmpty {
             attachmentBar
         }
@@ -365,11 +378,20 @@ struct ComposeView: View {
                     Task { await viewModel.sendAgainAfterUncertainOutcome(fontTraits: fontTraits) }
                 }
                 .font(AppFont.ui(12, weight: .medium))
-                .disabled(viewModel.isSending || isLocked)
+                .disabled(viewModel.isSending || viewModel.accountLeft || isLocked)
             }
             .padding(.horizontal)
             .padding(.bottom, 8)
         }
+    }
+
+    private func copyToPasteboard(_ string: String) {
+#if os(macOS)
+        NSPasteboard.general.clearContents()
+        NSPasteboard.general.setString(string, forType: .string)
+#else
+        UIPasteboard.general.string = string
+#endif
     }
 
     private var needsDiscardConfirmation: Bool {
@@ -709,7 +731,7 @@ struct ComposeView: View {
                 }
             }
             .keyboardShortcut(.return, modifiers: .command)
-            .disabled(viewModel.isSending || viewModel.isSent || viewModel.sendOutcomeUnknown)
+            .disabled(viewModel.isSending || viewModel.isSent || viewModel.sendOutcomeUnknown || viewModel.accountLeft)
             .help("Send (⌘↩)")
         }
     }
@@ -748,7 +770,7 @@ struct ComposeView: View {
             .accessibilityLabel("Save Draft")
             .accessibilityHint("Saves to Drafts and closes this window")
             .keyboardShortcut("s")
-            .disabled(viewModel.isSending || viewModel.isSent || viewModel.sendOutcomeUnknown || isLocked)
+            .disabled(viewModel.isSending || viewModel.isSent || viewModel.sendOutcomeUnknown || viewModel.accountLeft || isLocked)
             .help("Save to Drafts (⌘S)")
         }
     }
@@ -918,6 +940,23 @@ private struct SheetDismissGuard: UIViewControllerRepresentable {
 /// "Send as a new conversation?" (Android's wording). Re-sending is the
 /// user's call, never automatic; Cancel is the default. An alert for the
 /// reason the blank-subject one is.
+/// Tells an open compose that the paired account may have changed.
+private struct AccountChangeWatch: ViewModifier {
+    let viewModel: ComposeViewModel
+
+    func body(content: Content) -> some View {
+        content
+            .onReceive(NotificationCenter.default.publisher(for: .kyPostSessionReset)) { _ in
+                // Posted just before the pairing is cleared, on this actor.
+                Task { viewModel.refreshAccount() }
+            }
+            .onReceive(NotificationCenter.default.publisher(for: .kyPostPaired)) { _ in
+                viewModel.refreshAccount()
+                Task { await viewModel.loadPgpIdentityIfNeeded() }
+            }
+    }
+}
+
 private struct UnthreadedSendAlert: ViewModifier {
     let viewModel: ComposeViewModel
 

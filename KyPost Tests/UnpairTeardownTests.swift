@@ -605,6 +605,50 @@ import Testing
         #expect(throws: EnrollmentSealerError.pairingEnded) { try sealer.deviceRawPublicKey() }
     }
 
+    /// What was erased after the account's key was stored counts as a removal,
+    /// although the pairing stayed.
+    @Test func anEnrollmentIsNotCurrentAfterARemoval() throws {
+        let graph = try makeGraph()
+        useFakeDeviceKey(graph)
+        try pairAccount("u1", in: graph.securePairingStore)
+        let pairing = try #require(try graph.securePairingStore.loadPairing())
+        let sealer = graph.makeVaultSealer(for: pairing, deviceId: "dev-1")
+        #expect(sealer.isCurrent())
+        graph.enrollmentVault.destroy()
+        #expect(!sealer.isCurrent())
+        let next = graph.makeVaultSealer(for: pairing, deviceId: "dev-1")
+        #expect(next.isCurrent())
+        try pairAccount("u2", in: graph.securePairingStore)
+        #expect(!next.isCurrent())
+    }
+
+    /// "Not enrolled" is owed again only while the account is still paired.
+    @Test func aRemovalDuringTheReportIsOwedToTheServerAgain() throws {
+        let graph = try makeGraph()
+        useFakeDeviceKey(graph)
+        try pairAccount("u1", in: graph.securePairingStore)
+        let pairing = try #require(try graph.securePairingStore.loadPairing())
+        graph.oweRemovalReport(for: pairing)
+        #expect(graph.enrollmentVault.teardownReportPending)
+
+        graph.enrollmentVault.clearTeardownReport()
+        try pairAccount("u2", in: graph.securePairingStore)
+        graph.oweRemovalReport(for: pairing)
+        #expect(!graph.enrollmentVault.teardownReportPending)
+    }
+
+    /// Compose gets no encrypted sender or draft saver for another account.
+    @Test func encryptedMailIsBuiltOnlyForThePairedAccount() throws {
+        let graph = try makeGraph()
+        try pairAccount("u1", in: graph.securePairingStore)
+        #expect(graph.makeClientEncryptedSender(accountAddress: "me@example.com", as: pairedAccount) != nil)
+        #expect(graph.makeClientEncryptedDraftSaver(accountAddress: "me@example.com", as: pairedAccount) != nil)
+        for other in [MailAccount(sub: "u2", srv: server), nil] {
+            #expect(graph.makeClientEncryptedSender(accountAddress: "me@example.com", as: other) == nil)
+            #expect(graph.makeClientEncryptedDraftSaver(accountAddress: "me@example.com", as: other) == nil)
+        }
+    }
+
     /// What the graph hands compose asks the server for the account's key,
     /// with this pairing's credentials, and refuses any other held key.
     @Test(arguments: [true, false])
@@ -634,7 +678,7 @@ import Testing
         EnrollmentSession.shared.clear()
         defer { EnrollmentSession.shared.clear() }
 
-        let saver = try #require(graph.makeClientEncryptedDraftSaver(accountAddress: "me@example.com"))
+        let saver = try #require(graph.makeClientEncryptedDraftSaver(accountAddress: "me@example.com", as: pairedAccount))
         let outcome = await saver.save(draft: ClientSendDraft(to: "a@example.com", subject: "Hi", body: "Text"))
 
         #expect(outcome == (isTheAccounts ? .saved : .keyNotTheAccounts))

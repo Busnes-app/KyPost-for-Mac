@@ -185,8 +185,15 @@ final class ComposeViewModel {
     /// Whether this device holds the account's key, read at every use:
     /// enrollment can change while the window is open.
     private let isEnrolled: () -> Bool
-    /// Builds the draft saver for an account address; nil when unpaired.
-    private let makeDraftSaver: (String) -> ClientEncryptedDraftSaver?
+    /// Builds the draft saver for an account address; nil when that account is
+    /// not the paired one.
+    private let makeDraftSaver: (String, MailAccount?) -> ClientEncryptedDraftSaver?
+
+    /// The account this window was opened under, and the only one it sends or
+    /// saves as. A window opened while unpaired takes the first one paired.
+    private(set) var account: MailAccount?
+    /// Another account, or none, is paired now. The text stays; nothing goes out.
+    private(set) var accountLeft = false
 
     /// `debounceInterval` is injectable so tests don't sleep.
     init(
@@ -197,13 +204,13 @@ final class ComposeViewModel {
         signature: MailSignatureSettings = MailSignatureSettings(),
         isLocked: @escaping () -> Bool,
         isEnrolled: (() -> Bool)? = nil,
-        makeDraftSaver: ((String) -> ClientEncryptedDraftSaver?)? = nil,
+        makeDraftSaver: ((String, MailAccount?) -> ClientEncryptedDraftSaver?)? = nil,
         debounceInterval: Duration = .milliseconds(150)
     ) {
         self.isLocked = isLocked
         self.isEnrolled = isEnrolled ?? { SingletonGraph.shared.enrollmentVault.isEnrolled }
         self.makeDraftSaver = makeDraftSaver ?? {
-            SingletonGraph.shared.makeClientEncryptedDraftSaver(accountAddress: $0)
+            SingletonGraph.shared.makeClientEncryptedDraftSaver(accountAddress: $0, as: $1)
         }
         self.sendEmail = sendEmail
         self.contacts = contacts
@@ -221,6 +228,40 @@ final class ComposeViewModel {
         // Built from plain text: whatever the signature or a mailto body
         // contains is shown as typed, never parsed as markup.
         body = AttributedString((draft ?? ComposeDraft()).initialBody(signature: signature))
+        account = draft?.account
+        refreshAccount()
+    }
+
+    // MARK: - Account
+
+    /// Re-reads which account is paired. An unreadable answer changes nothing
+    /// here; the send itself compares again and fails closed.
+    func refreshAccount() {
+        let current: MailAccount?
+        do { current = try sendEmail.activeAccount() } catch { return }
+        if account == nil { account = current }
+        accountLeft = account != current
+    }
+
+    /// Checked on every path that puts this message on the wire.
+    private func belongsToPairedAccount() -> Bool {
+        refreshAccount()
+        return !accountLeft
+    }
+
+    var accountLeftNotice: String? {
+        guard accountLeft, let account, !isSent, !didSend, !didSaveDraft else { return nil }
+        let notice = "This message was written for \(account.displayName), which isn't the account on this device any more. It can't be sent or saved from here. Copy it to keep it."
+        return attachments.isEmpty ? notice : notice + " Attachments are not copied."
+    }
+
+    /// The whole message as text, for pasting somewhere else.
+    var copyText: String {
+        let headers = [("To", to, toInput), ("Cc", cc, ccInput), ("Bcc", bcc, bccInput)].compactMap { label, tokens, typed in
+            let list = (tokens.map(\.address) + [typed.trimmingCharacters(in: .whitespaces)]).filter { !$0.isEmpty }
+            return list.isEmpty ? nil : "\(label): \(list.joined(separator: ", "))"
+        }
+        return (headers + ["Subject: \(subject)", "", String(body.characters)]).joined(separator: "\n")
     }
 
     /// Whether closing now would lose something the user wrote. A
@@ -327,7 +368,7 @@ final class ComposeViewModel {
     /// this class clears `pendingPickup` through that binding's setter)
     /// synchronously, before this `Task { }`-wrapped action body ever runs.
     func confirmPickupFallback(_ pickup: PendingPickup) async {
-        guard !isSending, !isSent, !didSend, !sendOutcomeUnknown, !isLocked() else { return }
+        guard !isSending, !isSent, !didSend, !sendOutcomeUnknown, !isLocked(), belongsToPairedAccount() else { return }
         // Claimed here rather than in `deliver`, so nothing can slip between
         // the guard above and the in-flight state (see `send`).
         isSending = true
@@ -355,7 +396,7 @@ final class ComposeViewModel {
     /// that refusal, which delivered nothing. Takes the value from the
     /// alert's `presenting:` for the reason `confirmPickupFallback` does.
     func confirmUnthreadedSend(_ pending: PendingUnthreaded) async {
-        guard !isSending, !isSent, !didSend, !sendOutcomeUnknown, !isLocked() else { return }
+        guard !isSending, !isSent, !didSend, !sendOutcomeUnknown, !isLocked(), belongsToPairedAccount() else { return }
         isSending = true
         defer { isSending = false }
         noticeMessage = nil
@@ -377,7 +418,7 @@ final class ComposeViewModel {
     /// holds the key. Saves an encrypted draft first when this device can
     /// encrypt (`handOff`).
     func handOffToWebmail(fontTraits: @escaping RichTextHTML.FontTraits) async {
-        guard !isSending, !isSent, !didSend, !sendOutcomeUnknown, !isLocked() else { return }
+        guard !isSending, !isSent, !didSend, !sendOutcomeUnknown, !isLocked(), belongsToPairedAccount() else { return }
         // A fresh attempt starts with a clean slate: an earlier notice or
         // keyless-address list must not linger over whatever this one produces.
         noticeMessage = nil
@@ -399,7 +440,7 @@ final class ComposeViewModel {
     /// already reads sends (`draftSaveMode`); never one in place of the other,
     /// and never plain with Encrypt ticked.
     func saveDraft(fontTraits: @escaping RichTextHTML.FontTraits) async {
-        guard !isSending, !isSent, !didSend, !didSaveDraft, !sendOutcomeUnknown, !isLocked() else { return }
+        guard !isSending, !isSent, !didSend, !didSaveDraft, !sendOutcomeUnknown, !isLocked(), belongsToPairedAccount() else { return }
         noticeMessage = nil
         keylessWarning = []
         for field in RecipientField.allCases where !commitPendingInput(for: field) {
@@ -424,7 +465,7 @@ final class ComposeViewModel {
             errorMessage = draftSaveUnavailableMessage
             return
         case .encrypted:
-            if let saver = makeDraftSaver(pgp.accountAddress) {
+            if let saver = makeDraftSaver(pgp.accountAddress, account) {
                 outcome = await saver.save(draft: Self.clientDraft(from: email))
             } else {
                 outcome = .saveFailed(.notPaired)
@@ -434,7 +475,7 @@ final class ComposeViewModel {
             errorMessage = "This draft can't be saved encrypted until you set up a key in webmail, so nothing was saved to Drafts. Your message is still here. To save it readable, turn off Encrypt."
             return
         case .plain:
-            let result = await sendEmail.savePlainDraft(email)
+            let result = await sendEmail.savePlainDraft(email, as: account)
             outcome = result == .success ? .saved : .saveFailed(result)
         }
         if reportDraftSave(outcome) {
@@ -706,7 +747,7 @@ final class ComposeViewModel {
         // through an onChange, and a second ⌘↩ in that gap would post the
         // message twice. Nothing goes out while the app is locked, and nothing
         // after a send that may already have gone out.
-        guard !isSending, !isSent, !didSend, !sendOutcomeUnknown, !isLocked() else { return }
+        guard !isSending, !isSent, !didSend, !sendOutcomeUnknown, !isLocked(), belongsToPairedAccount() else { return }
         // Asked before anything is claimed or committed, so Add Subject leaves
         // compose exactly as it was.
         if askingAboutBlankSubject, subjectIsBlank {
@@ -744,7 +785,7 @@ final class ComposeViewModel {
         // Reassigned either way, so turning Encrypt off clears a warning left
         // by an earlier encrypted attempt.
         keylessWarning = encrypt
-            ? await pgp.keylessRecipients(among: email.to + email.cc + email.bcc)
+            ? await pgp.keylessRecipients(among: email.to + email.cc + email.bcc, as: account)
             : []
         await deliver(email)
     }
@@ -755,7 +796,7 @@ final class ComposeViewModel {
     /// Never asks about a blank subject: this is the same request again, and
     /// the first attempt already got past that question.
     func sendAgainAfterUncertainOutcome(fontTraits: @escaping RichTextHTML.FontTraits) async {
-        guard sendOutcomeUnknown, !isSending, !isLocked() else { return }
+        guard sendOutcomeUnknown, !isSending, !isLocked(), belongsToPairedAccount() else { return }
         sendOutcomeUnknown = false
         errorMessage = nil
         await send(fontTraits: fontTraits, askingAboutBlankSubject: false)
@@ -797,7 +838,7 @@ final class ComposeViewModel {
         pendingPickup = nil
         pendingUnthreaded = nil
 
-        let outcome = await sendEmail(email)
+        let outcome = await sendEmail(email, as: account)
         if case .mayHaveBeenSent = outcome {} else {
             // A definite answer: the next attempt is a new request. A refused
             // send re-sent under the key of the refusal could be answered with
@@ -839,7 +880,7 @@ final class ComposeViewModel {
         case .unauthorized:
             errorMessage = "Not authorized — re-pair the device or check credentials."
         case .notPaired:
-            errorMessage = "Pair this device before sending."
+            errorMessage = notPairedMessage
         case .rateLimited(let retryAfter):
             errorMessage = retryAfter.map {
                 "Too many attempts — try again in \(NetworkError.formatRetryAfter($0))."
@@ -856,6 +897,12 @@ final class ComposeViewModel {
         }
     }
 
+    /// Nil when the account changed under the attempt: `accountLeftNotice` says
+    /// so, and pairing again is not the remedy.
+    private var notPairedMessage: String? {
+        belongsToPairedAccount() ? "Pair this device before sending." : nil
+    }
+
     /// Encrypts on this device and posts the ciphertext to the relay.
     ///
     /// Like `deliver`, this does not own `isSending`: the caller claims it
@@ -864,9 +911,9 @@ final class ComposeViewModel {
         pendingPickup = nil
 
         guard let sender = SingletonGraph.shared.makeClientEncryptedSender(
-            accountAddress: pgp.accountAddress
+            accountAddress: pgp.accountAddress, as: account
         ) else {
-            errorMessage = "Pair this device before sending."
+            errorMessage = notPairedMessage
             return
         }
 
@@ -979,7 +1026,7 @@ final class ComposeViewModel {
     private func handOff(draft email: OutgoingEmail) async {
         // `deliver` reaches here after a network round trip: a lock that
         // engaged during it must stop the handoff, not prompt under the cover.
-        guard !isLocked() else { return }
+        guard !isLocked(), belongsToPairedAccount() else { return }
         let mode = draftHandoffMode(
             hasIdentity: pgp.hasIdentity,
             protection: pgp.protection,
@@ -1003,7 +1050,7 @@ final class ComposeViewModel {
             encrypt for it, so nothing was saved and nothing was sent to webmail. Copy your text \
             from here to finish it there, or set up encryption on this device in Settings.
             """
-            guard let url = sendEmail.webmailDraftsURL else {
+            guard let url = sendEmail.webmailDraftsURL(for: account) else {
                 noticeMessage = explanation + " Open webmail in your browser."
                 return
             }
@@ -1015,13 +1062,13 @@ final class ComposeViewModel {
     }
 
     private func saveEncryptedDraft(_ email: OutgoingEmail) async {
-        guard let saver = makeDraftSaver(pgp.accountAddress) else {
-            errorMessage = "Pair this device before sending."
+        guard let saver = makeDraftSaver(pgp.accountAddress, account) else {
+            errorMessage = notPairedMessage
             return
         }
         guard reportDraftSave(await saver.save(draft: Self.clientDraft(from: email))) else { return }
         isSent = true
-        guard let url = sendEmail.webmailDraftsURL else {
+        guard let url = sendEmail.webmailDraftsURL(for: account) else {
             noticeMessage = """
             This account's PGP key is held only by your browser, so it has to send from \
             there. We encrypted this message and saved it to Drafts. We couldn't work out \
@@ -1064,7 +1111,7 @@ final class ComposeViewModel {
             errorMessage = "The encryption key on this device isn't your account's current key, so nothing was saved to Drafts. Set up encryption on this device again in Settings, then save again."
         case .saveFailed(let outcome):
             let reason = outcome.reason
-            errorMessage = reason.isEmpty
+            errorMessage = outcome == .notPaired ? notPairedMessage : reason.isEmpty
                 ? "Couldn't save this as a draft."
                 : "Couldn't save this as a draft: \(reason)"
         }
@@ -1101,6 +1148,9 @@ struct ComposeDraft: Codable, Hashable, Identifiable, Sendable {
     /// relay can thread it. Nil for anything that is not a reply.
     var replyToMessageId: String?
     var replyToMailbox: String?
+    /// Who it was opened under. macOS archives this value and may restore the
+    /// window after another account was paired.
+    var account: MailAccount?
 
     init(
         id: UUID = UUID(),
@@ -1138,6 +1188,7 @@ struct ComposeDraft: Codable, Hashable, Identifiable, Sendable {
         kind = try container.decodeIfPresent(ComposeKind.self, forKey: .kind) ?? .new
         replyToMessageId = try container.decodeIfPresent(String.self, forKey: .replyToMessageId)
         replyToMailbox = try container.decodeIfPresent(String.self, forKey: .replyToMailbox)
+        account = try container.decodeIfPresent(MailAccount.self, forKey: .account)
     }
 
     /// The body compose opens with: the signature for this kind, if any,
