@@ -42,14 +42,18 @@ struct VaultSealer: EnrollmentSealer {
     }
 
     func deviceRawPublicKey() throws -> Data {
-        try whileStillPaired {
-            try vault.ensureDeviceKey()
-            return try vault.rawPublicKey()
+        try vault.restoringPublicKey { restore in
+            try whileStillPaired {
+                try restore()
+                try vault.ensureDeviceKey()
+                return try vault.rawPublicKey()
+            }
         }
     }
 
     /// Everything an enrollment writes goes through here. It and
-    /// `EnrollmentVault.destroy` take turns, and it writes nothing once the
+    /// `EnrollmentVault.destroy` take turns, so `write` never prompts
+    /// (`EnrollmentVault.restoringPublicKey`). It writes nothing once the
     /// account it began under was left: a teardown ran, or another pairing is
     /// stored. The count covers a replacement, whose old pairing stays
     /// readable until the teardown is over.
@@ -174,10 +178,13 @@ struct VaultSealer: EnrollmentSealer {
         ) {
         case .store(var record, let install, let report):
             defer { record.material.resetBytes(in: 0..<record.material.count) }
-            try whileStillPaired {
-                guard session.epoch == epoch else { throw EnrollmentVaultError.cancelled }
-                try vault.store(record)
-                session.install(install, ifEpoch: epoch)
+            try vault.restoringPublicKey { restore in
+                try whileStillPaired {
+                    guard session.epoch == epoch else { throw EnrollmentVaultError.cancelled }
+                    try restore()
+                    try vault.store(record)
+                    session.install(install, ifEpoch: epoch)
+                }
             }
             return report
         case .replay(let install, let report):

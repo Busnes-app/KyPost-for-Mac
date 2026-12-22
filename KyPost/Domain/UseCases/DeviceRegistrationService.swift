@@ -81,6 +81,15 @@ final class DeviceRegistrationService {
     /// anyone is paired. Wired by SingletonGraph to the vault.
     var previousKeyRemains: () -> Bool = { false }
 
+    /// Stores another account's pairing with `save`, but only while no key is
+    /// left here, and as one step with that check. Returns false, with nothing
+    /// stored, when there is one. Wired by SingletonGraph to
+    /// `EnrollmentVault.whileNoKeyRemains`.
+    var whileNoKeyRemains: (_ save: () throws -> Void) throws -> Bool = { save in
+        try save()
+        return true
+    }
+
     /// One registration per (kind, pairing token, device token). A pairing
     /// deep link is delivered to every open main window, so without this
     /// guard a single click could register the same computer several times
@@ -548,11 +557,10 @@ final class DeviceRegistrationService {
         // Stored only once the previous account is gone: a pairing saved
         // over an incomplete teardown would list what was left under the
         // new account. The previous pairing stays, so a retry runs the
-        // teardown again. The key is asked for once more after it: the old
-        // account's pairing is readable until this one is stored, so an
-        // enrollment could begin and finish while the teardown ran.
-        if replacesAccount, let onAccountReplaced, !(await onAccountReplaced()) || previousKeyRemains() {
-            return .failure(String(localized: "Registered, but this device could not erase the previous account's data, so the new pairing was not saved. Try again."))
+        // teardown again.
+        let previousAccountRemains = RegistrationOutcome.failure(String(localized: "Registered, but this device could not erase the previous account's data, so the new pairing was not saved. Try again."))
+        if replacesAccount, let onAccountReplaced, !(await onAccountReplaced()) {
+            return previousAccountRemains
         }
         if let cancelled = cancellation(of: attempt) { return cancelled }
         do {
@@ -560,7 +568,7 @@ final class DeviceRegistrationService {
             // a pin for another host is dropped there. A pairing that
             // demanded a pin and could not store one is undone rather than
             // left on system trust while reporting success.
-            try securePairingStore.savePairing(Pairing(
+            let pairing = Pairing(
                 sub: params.sub,
                 // Every successful register mints a brand-new secret
                 // server-side, invalidating whatever was stored before —
@@ -572,7 +580,16 @@ final class DeviceRegistrationService {
                 pairingToken: params.pt,
                 lastDeviceId: response.deviceId ?? deviceId,
                 pairedAt: Date()
-            ), pinnedSpkiHash: pin)
+            )
+            let save = { try self.securePairingStore.savePairing(pairing, pinnedSpkiHash: pin) }
+            if isSameAccount {
+                try save()
+            } else if try !whileNoKeyRemains(save) {
+                // The old account's pairing is readable until this one is
+                // stored, so an enrollment could begin and finish behind the
+                // teardown. Its key stops this pairing; a retry erases it.
+                return previousAccountRemains
+            }
         } catch {
             Log.app.error("Registered but could not save the pairing: \(error)")
             return .failure(pin == nil

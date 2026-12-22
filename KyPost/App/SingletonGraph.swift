@@ -368,6 +368,9 @@ final class SingletonGraph {
             return await self?.makeAccountTeardown().run() ?? false
         }
         service.previousKeyRemains = { [weak self] in self?.enrollmentVault.mayHoldKey ?? true }
+        service.whileNoKeyRemains = { [weak self] save in
+            try self?.enrollmentVault.whileNoKeyRemains(save) ?? false
+        }
         return service
     }()
 

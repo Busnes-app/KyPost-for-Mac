@@ -295,7 +295,14 @@ nonisolated enum XWingSeedWrap {
 /// ordinary background-readable KeychainStorage. The public half is a separate
 /// item so displaying SAS or sealing does not raise a prompt.
 nonisolated protocol XWingKeyStoring: Sendable {
+    /// The public half, with the key made first if there is none. Never
+    /// prompts: throws `publicKeyMissing` when only the seed is left.
     func publicKey() throws -> Data
+    /// Puts back a public half recovered from the seed.
+    func restorePublicKey(_ publicKey: Data) throws
+    /// False only when the Keychain says nothing of the key is here. Never
+    /// prompts.
+    var mayExist: Bool { get }
     func withSeed<T>(context: LAContext, _ body: (Data) throws -> T) throws -> T
     func delete() throws
 }
@@ -304,7 +311,9 @@ nonisolated final class XWingKeyStore: XWingKeyStoring, @unchecked Sendable {
     private let service: String
     private let wrapping: any SeedWrapKeyMinting
     private let seedFlags: SecAccessControlCreateFlags
+    /// Never prompt under it: `delete` waits for it.
     private let lock = NSLock()
+    private var deletions = 0
 
     /// `seedFlags` is for headless tests only; production keeps `.userPresence`.
     init(service: String, wrapping: any SeedWrapKeyMinting = defaultSeedWrapKeyMinting(),
@@ -350,18 +359,26 @@ nonisolated final class XWingKeyStore: XWingKeyStoring, @unchecked Sendable {
         seedQuery[kSecAttrAccessControl] = access
         seedQuery[kSecValueData] = try XWingSeedWrap.seal(seed, minting: wrapping)
         let added = SecItemAdd(seedQuery as CFDictionary, nil)
-        // A crash between writes leaves the seed intact. Recover it under
-        // presence instead of replacing it and making a sealed vault unreadable.
-        if added == errSecDuplicateItem {
-            return try withSeed(context: LAContext()) { oldSeed in
-                let oldPublic = try XWingCrypto.publicKey(seed: oldSeed)
-                try storePublic(oldPublic)
-                return oldPublic
-            }
-        }
+        // A crash between writes leaves the seed intact. The caller recovers
+        // it under presence; replacing it would make a sealed vault unreadable.
+        if added == errSecDuplicateItem { throw EnrollmentVaultError.publicKeyMissing }
         guard added == errSecSuccess else { throw EnrollmentVaultError.keychain(added) }
         try storePublic(pub)
         return pub
+    }
+
+    func restorePublicKey(_ publicKey: Data) throws {
+        lock.lock(); defer { lock.unlock() }
+        // Someone else restored it from the same seed meanwhile.
+        do { try storePublic(publicKey) } catch EnrollmentVaultError.keychain(errSecDuplicateItem) {}
+    }
+
+    var mayExist: Bool {
+        ["seed", "public"].contains { account in
+            var q = query(account)
+            q[kSecUseAuthenticationUI] = kSecUseAuthenticationUIFail
+            return SecItemCopyMatching(q as CFDictionary, nil) != errSecItemNotFound
+        }
     }
 
     private func storePublic(_ data: Data) throws {
@@ -377,6 +394,7 @@ nonisolated final class XWingKeyStore: XWingKeyStoring, @unchecked Sendable {
         q[kSecReturnData] = true
         q[kSecUseAuthenticationContext] = context
         q[kSecUseOperationPrompt] = EnrollmentVault.presenceReason
+        let deletionsAtRead = lock.withLock { deletions }
         var item: CFTypeRef?
         let status = SecItemCopyMatching(q as CFDictionary, &item)
         if status == errSecUserCanceled { throw EnrollmentVaultError.cancelled }
@@ -387,10 +405,7 @@ nonisolated final class XWingKeyStore: XWingKeyStoring, @unchecked Sendable {
         // presence. A failed rewrite leaves it for the next open.
         if stored.count == 32 {
             if let wrapped = try? XWingSeedWrap.seal(stored, minting: wrapping) {
-                var match = query("seed")
-                match[kSecUseAuthenticationContext] = context
-                let updated = SecItemUpdate(match as CFDictionary, [kSecValueData: wrapped] as CFDictionary)
-                if updated != errSecSuccess { Log.app.error("X-Wing seed wrap migration failed") }
+                rewriteSeed(wrapped, context: context, since: deletionsAtRead)
             }
             return try body(stored)
         }
@@ -399,8 +414,22 @@ nonisolated final class XWingKeyStore: XWingKeyStoring, @unchecked Sendable {
         return try body(seed)
     }
 
+    /// Not after a `delete`: the seed there now, if any, is another one.
+    private func rewriteSeed(_ wrapped: Data, context: LAContext, since count: Int) {
+        lock.lock(); defer { lock.unlock() }
+        guard deletions == count else { return }
+        var match = query("seed")
+        match[kSecUseAuthenticationContext] = context
+        // `context` just read the seed, so nothing asks again; if it would,
+        // the rewrite fails and waits for the next open.
+        match[kSecUseAuthenticationUI] = kSecUseAuthenticationUIFail
+        let updated = SecItemUpdate(match as CFDictionary, [kSecValueData: wrapped] as CFDictionary)
+        if updated != errSecSuccess { Log.app.error("X-Wing seed wrap migration failed") }
+    }
+
     func delete() throws {
         lock.lock(); defer { lock.unlock() }
+        deletions += 1
         for account in ["seed", "public"] {
             let status = SecItemDelete(query(account) as CFDictionary)
             guard status == errSecSuccess || status == errSecItemNotFound else {

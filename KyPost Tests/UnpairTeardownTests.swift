@@ -373,7 +373,7 @@ import Testing
     @Test(arguments: StuckKey.allCases)
     func aStuckKeyIsRememberedAcrossAnUnpairAndARelaunch(stuck: StuckKey) async throws {
         let items = MemoryItemStore()
-        let xwing = StuckXWingKeys()
+        let xwing = FakeXWingKeys()
         let legacy = FakeKeySealing()
         func launch() throws -> SingletonGraph {
             let graph = try makeGraph()
@@ -456,6 +456,128 @@ import Testing
         #expect(!vault.isEnrolled)
     }
 
+    /// The enrollment for the account being left begins after the erase, so
+    /// neither the erase count nor its own pairing stops it.
+    private func lateEnrollment(_ graph: SingletonGraph) -> @Sendable () -> EnrollmentSealerError? {
+        let left = Pairing(
+            sub: "u1", deviceSecret: "s1", srv: server, registrationUrl: nil,
+            pairingToken: "pt", lastDeviceId: "dev-1", pairedAt: Date()
+        )
+        let session = EnrollmentSession.shared
+        let sealer = graph.makeVaultSealer(for: left, deviceId: "dev-1")
+        var delivery = V3Fixtures.delivery
+        delivery.version = 5
+        return { [delivery] in
+            do {
+                _ = try sealer.importOpened(
+                    version: 5, plaintext: V3Fixtures.ringBytes, identityFingerprint: V3Fixtures.active,
+                    delivery: delivery, epoch: session.epoch
+                )
+                return nil
+            } catch {
+                return error as? EnrollmentSealerError ?? .envelopeMalformed
+            }
+        }
+    }
+
+    /// An enrollment for the old account that begins after the erase either
+    /// stores before the new pairing is checked and stored, and stops it...
+    @Test func anEnrollmentBegunAfterTheEraseStopsTheNewPairingIfItStoredFirst() async throws {
+        defer { EnrollmentSession.shared.clear() }
+        let graph = try makeGraph()
+        useFakeDeviceKey(graph, keychain: MemoryItemStore())
+        try graph.securePairingStore.savePairing(Pairing(
+            sub: "u1", deviceSecret: "s1", srv: server, registrationUrl: nil,
+            pairingToken: "pt", lastDeviceId: "dev-1", pairedAt: Date()
+        ))
+        let service = graph.deviceRegistrationService
+        let teardown = try #require(service.onAccountReplaced)
+        let stored = Box(false)
+        service.onAccountReplaced = { [unowned graph] in
+            let erased = await teardown()
+            stored.value = self.lateEnrollment(graph)() == nil
+            return erased
+        }
+        guard case .failure = await pairAnotherAccount(graph) else {
+            Issue.record("Expected a refusal")
+            return
+        }
+        #expect(stored.value)
+        #expect(try graph.securePairingStore.loadPairing()?.sub == "u1")
+
+        service.onAccountReplaced = teardown
+        guard case .success = await pairAnotherAccount(graph) else {
+            Issue.record("Expected the retry to pair")
+            return
+        }
+        #expect(!graph.enrollmentVault.mayHoldKey)
+    }
+
+    /// ...or waits for that, finds the new pairing and stores nothing. The
+    /// check and the pairing are one step: there is no moment between them.
+    @Test func anEnrollmentBegunAfterTheEraseStoresNothingOnceTheNewPairingIsChecked() async throws {
+        defer { EnrollmentSession.shared.clear() }
+        let graph = try makeGraph()
+        let items = MemoryItemStore()
+        useFakeDeviceKey(graph, keychain: items)
+        try graph.securePairingStore.savePairing(Pairing(
+            sub: "u1", deviceSecret: "s1", srv: server, registrationUrl: nil,
+            pairingToken: "pt", lastDeviceId: "dev-1", pairedAt: Date()
+        ))
+        let service = graph.deviceRegistrationService
+        let teardown = try #require(service.onAccountReplaced)
+        let outcome = Box<EnrollmentSealerError?>(nil)
+        let done = DispatchSemaphore(value: 0)
+        service.onAccountReplaced = { [unowned graph] in
+            let erased = await teardown()
+            let enroll = self.lateEnrollment(graph)
+            // The last item the check reads: the record was already absent.
+            items.beforeRead = { key in
+                guard key == DeviceKeyStore.item else { return }
+                items.beforeRead = nil
+                Thread.detachNewThread {
+                    outcome.value = enroll()
+                    done.signal()
+                }
+                // Time to get in between, if anything lets it.
+                Thread.sleep(forTimeInterval: 0.5)
+            }
+            return erased
+        }
+        guard case .success = await pairAnotherAccount(graph) else {
+            Issue.record("Expected the pairing to be stored")
+            return
+        }
+        #expect(items.beforeRead == nil, "the check ran")
+        #expect(await Task.detached { done.wait(timeout: .now() + 20) }.value == .success)
+        #expect(outcome.value == .pairingEnded)
+        #expect(try graph.securePairingStore.loadPairing()?.sub == "u2")
+        #expect(!graph.enrollmentVault.mayHoldKey)
+    }
+
+    /// A device key without a record is a leftover too: it is erased before
+    /// the first pairing, and does not refuse it. A device that never had an
+    /// account has none, so nothing is erased there.
+    @Test(arguments: [false, true])
+    func aLeftoverDeviceKeyIsErasedBeforeTheNextPairing(leftover: Bool) async throws {
+        let graph = try makeGraph()
+        let xwing = FakeXWingKeys(seed: leftover ? Data(repeating: 7, count: 32) : nil)
+        graph.enrollmentVault = EnrollmentVault(
+            keychain: MemoryItemStore(), keyTag: "org.kysecurity.mail.tests.\(UUID().uuidString)",
+            xwingKeys: xwing, presence: PresenceContext()
+        )
+        let service = graph.deviceRegistrationService
+        let teardown = try #require(service.onAccountReplaced)
+        let erased = Box(false)
+        service.onAccountReplaced = { erased.value = true; return await teardown() }
+        guard case .success = await pairAnotherAccount(graph) else {
+            Issue.record("Expected the pairing to be stored")
+            return
+        }
+        #expect(erased.value == leftover)
+        #expect(!xwing.mayExist)
+    }
+
     /// The sealer the graph hands an enrollment writes only while the account
     /// it began under is the stored one.
     @Test func anEnrollmentWritesOnlyForTheAccountItBeganUnder() async throws {
@@ -533,15 +655,5 @@ import Testing
         try await graph.emailDAO.updateBody(folder: "INBOX", serverId: "w1", body: "cached", bodyMode: "plain")
         graph.mailCursorStore.saveCursor(pairingId: "u1", folder: "INBOX", cursor: "12")
         #expect(try await graph.emailDAO.getFolder(folder: "INBOX").count == 2)
-    }
-}
-
-/// An X-Wing key store whose key refuses to be deleted.
-private nonisolated final class StuckXWingKeys: XWingKeyStoring, @unchecked Sendable {
-    var isStuck = false
-    func publicKey() throws -> Data { Data() }
-    func withSeed<T>(context: LAContext, _ body: (Data) throws -> T) throws -> T { try body(Data()) }
-    func delete() throws {
-        if isStuck { throw EnrollmentVaultError.keychain(errSecIO) }
     }
 }

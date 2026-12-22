@@ -210,17 +210,54 @@ final class SpecAPqcTests: XCTestCase {
     }
 }
 
-/// No Keychain or system prompt in the tests; production's only implementation
-/// reads the gated seed through Security.framework.
-private nonisolated struct TestXWingKeys: XWingKeyStoring {
-    let seed: Data
+/// The X-Wing key without a Keychain or a system prompt; production's only
+/// implementation reads the gated seed through Security.framework.
+nonisolated final class FakeXWingKeys: XWingKeyStoring, @unchecked Sendable {
+    private let lock = NSLock()
+    private var _seed: Data?
+    private var _hasPublic: Bool
     var cancelled = false
-    func publicKey() throws -> Data { try XWingCrypto.publicKey(seed: seed) }
+    /// The key refuses to be deleted.
+    var isStuck = false
+    /// Runs before the public half is read or the key is made.
+    var beforePublicKey: (() -> Void)?
+    /// Runs where the presence prompt is on screen.
+    var duringPrompt: (() -> Void)?
+
+    /// With `seed`, a key that is already there; without, none yet.
+    init(seed: Data? = nil, hasPublic: Bool = true) {
+        _seed = seed
+        _hasPublic = seed != nil && hasPublic
+    }
+
+    var hasPublic: Bool { lock.withLock { _hasPublic } }
+    var mayExist: Bool { lock.withLock { _seed != nil || _hasPublic } }
+
+    func publicKey() throws -> Data {
+        beforePublicKey?()
+        return try lock.withLock {
+            if _seed != nil, !_hasPublic { throw EnrollmentVaultError.publicKeyMissing }
+            let seed = try _seed ?? XWingCrypto.generateSeed()
+            _seed = seed
+            _hasPublic = true
+            return try XWingCrypto.publicKey(seed: seed)
+        }
+    }
+
+    func restorePublicKey(_ publicKey: Data) throws { lock.withLock { _hasPublic = true } }
+
     func withSeed<T>(context: LAContext, _ body: (Data) throws -> T) throws -> T {
+        let seed = lock.withLock { _seed }
+        duringPrompt?()
         if cancelled { throw EnrollmentVaultError.cancelled }
+        guard let seed else { throw EnrollmentVaultError.keychain(errSecItemNotFound) }
         return try body(seed)
     }
-    func delete() throws {}
+
+    func delete() throws {
+        if isStuck { throw EnrollmentVaultError.keychain(errSecIO) }
+        lock.withLock { _seed = nil; _hasPublic = false }
+    }
 }
 
 extension SpecAPqcTests {
@@ -230,7 +267,7 @@ extension SpecAPqcTests {
         let record = VaultRecord(kind: .legacyArmor, material: Data(PqcFixtures.v4Private.utf8), identityFingerprint: V3Fixtures.active)
         try legacyVault.store(record)
         let old = try XCTUnwrap(store.data(forKey: "enrollment.vaultRecord"))
-        let keys = TestXWingKeys(seed: Data(repeating: 101, count: 32))
+        let keys = FakeXWingKeys(seed: Data(repeating: 101, count: 32))
         let vault = EnrollmentVault(keychain: store, keyMinting: SoftwareKeyMinting(), xwingKeys: keys, presence: PresenceContext())
         XCTAssertEqual(try vault.openRecord(), record)
         let migrated = try XCTUnwrap(store.data(forKey: "enrollment.vaultRecord"))
@@ -245,8 +282,10 @@ extension SpecAPqcTests {
 
     func testV6CancelledOpenNeverReplacesPreviousRecord() async throws {
         let store = MemoryItemStore()
+        let keys = FakeXWingKeys(seed: Data(repeating: 101, count: 32))
+        keys.cancelled = true
         let vault = EnrollmentVault(keychain: store, keyMinting: SoftwareKeyMinting(),
-            xwingKeys: TestXWingKeys(seed: Data(repeating: 101, count: 32), cancelled: true), presence: PresenceContext())
+            xwingKeys: keys, presence: PresenceContext())
         let previous = VaultRecord(kind: .legacyArmor, material: Data(PqcFixtures.v4Private.utf8), identityFingerprint: V3Fixtures.active)
         try vault.store(previous)
         let before = try store.data(forKey: "enrollment.vaultRecord")
@@ -269,7 +308,7 @@ extension SpecAPqcTests {
         let (data, _, v6) = try ringV2()
         let crypto = GopenPGPCrypto()
         let ring = try XCTUnwrap(reopenPgpKeyring(data, inspector: crypto))
-        let keys = TestXWingKeys(seed: Data(repeating: 101, count: 32))
+        let keys = FakeXWingKeys(seed: Data(repeating: 101, count: 32))
         let store = MemoryItemStore()
         let vault = EnrollmentVault(keychain: store, keyMinting: SoftwareKeyMinting(), xwingKeys: keys, presence: PresenceContext())
         let session = EnrollmentSession()
