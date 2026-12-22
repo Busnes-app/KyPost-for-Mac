@@ -21,22 +21,49 @@ struct VaultSealer: EnrollmentSealer {
     private let deviceId: String
     private let inspector: any PgpKeyInspecting
     private let session: EnrollmentSession
+    /// Whether the pairing this enrollment began under is still the stored one.
+    private let pairingIsCurrent: @Sendable () -> Bool
+    /// `EnrollmentVault.erasureCount` when this enrollment began.
+    private let erasuresAtStart: Int
 
     init(
         vault: EnrollmentVault,
         deviceId: String,
         inspector: any PgpKeyInspecting,
-        session: EnrollmentSession = .shared
+        session: EnrollmentSession = .shared,
+        pairingIsCurrent: @escaping @Sendable () -> Bool
     ) {
         self.vault = vault
         self.deviceId = deviceId
         self.inspector = inspector
         self.session = session
+        self.pairingIsCurrent = pairingIsCurrent
+        erasuresAtStart = vault.erasureCount
     }
 
     func deviceRawPublicKey() throws -> Data {
-        try vault.ensureDeviceKey()
-        return try vault.rawPublicKey()
+        try vault.restoringPublicKey { restore in
+            try whileStillPaired {
+                try restore()
+                try vault.ensureDeviceKey()
+                return try vault.rawPublicKey()
+            }
+        }
+    }
+
+    /// Everything an enrollment writes goes through here. It and
+    /// `EnrollmentVault.destroy` take turns, so `write` never prompts
+    /// (`EnrollmentVault.restoringPublicKey`). It writes nothing once the
+    /// account it began under was left: a teardown ran, or another pairing is
+    /// stored. The count covers a replacement, whose old pairing stays
+    /// readable until the teardown is over.
+    private func whileStillPaired<T>(_ write: () throws -> T) throws -> T {
+        let written = try vault.withoutErasure(since: erasuresAtStart) { () throws -> T? in
+            guard pairingIsCurrent() else { return nil }
+            return try write()
+        }
+        guard let written = written ?? nil else { throw EnrollmentSealerError.pairingEnded }
+        return written
     }
 
     /// Unseals and stores, or throws.
@@ -86,6 +113,9 @@ struct VaultSealer: EnrollmentSealer {
             throw EnrollmentSealerError.envelopeMalformed
         }
 
+        // Asked first as well: no prompt for an account that is gone.
+        try whileStillPaired {}
+        let epoch = session.epoch
         // Under the shared presence context: the prompt this raises also
         // covers reading the previous record in `importOpened`, and the
         // reader's next open until the app locks.
@@ -116,19 +146,22 @@ struct VaultSealer: EnrollmentSealer {
             version: fields.version,
             plaintext: plaintext,
             identityFingerprint: identityFingerprint,
-            delivery: delivery
+            delivery: delivery,
+            epoch: epoch
         )
     }
 
     /// Authenticated plaintext → durable record → held session, in that
     /// order. Every exit before the store leaves the previous record and
     /// session exactly as they were; nothing is held or acknowledged for a
-    /// record that is not on disk.
+    /// record that is not on disk. `epoch` is `EnrollmentSession.epoch` from
+    /// before the envelope was opened: a lock since then stores nothing.
     func importOpened(
         version: Int,
         plaintext: Data,
         identityFingerprint: String,
-        delivery: DeliveryMetadata?
+        delivery: DeliveryMetadata?,
+        epoch: UInt64
     ) throws -> EnrollmentReport {
         // Read without trusting a held session: teardown removes the record
         // without clearing the session, so only the disk says what is sealed.
@@ -145,11 +178,19 @@ struct VaultSealer: EnrollmentSealer {
         ) {
         case .store(var record, let install, let report):
             defer { record.material.resetBytes(in: 0..<record.material.count) }
-            try vault.store(record)
-            session.install(install)
+            try vault.restoringPublicKey { restore in
+                try whileStillPaired {
+                    guard session.epoch == epoch else { throw EnrollmentVaultError.cancelled }
+                    try restore()
+                    try vault.store(record)
+                    session.install(install, ifEpoch: epoch)
+                }
+            }
             return report
         case .replay(let install, let report):
-            session.install(install)
+            try whileStillPaired {
+                guard session.install(install, ifEpoch: epoch) else { throw EnrollmentVaultError.cancelled }
+            }
             return report
         case .invalidRing, .refusedIncomparable:
             throw EnrollmentSealerError.keyringRejected

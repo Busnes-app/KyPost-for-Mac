@@ -124,8 +124,23 @@ final class SingletonGraph {
             ),
             crypto: pgpCrypto,
             pins: { [recipientPinStore, pgpCrypto] in recipientPinStore.snapshot(revocation: pgpCrypto) },
-            accountAddress: accountAddress
+            accountAddress: accountAddress,
+            accountFingerprint: accountFingerprint(of: pairing)
         )
+    }
+
+    /// The account's key fingerprint as the server has it now, asked with this
+    /// pairing's own credentials. Fetched per send, not read from
+    /// `pgpSendService`'s cache: after a key change and a new enrollment the
+    /// cache would refuse the right key. The same answer enrollment commits to.
+    private func accountFingerprint(of pairing: Pairing) -> @Sendable () async -> String? {
+        let client = EnrollmentClient(
+            httpClient: httpClient,
+            bootstrapClient: pgpSendClient,
+            serverUrl: pairing.srv,
+            auth: RelayAuth(pairing: pairing)
+        )
+        return { await client.identityFingerprint() }
     }
 
     /// Builds a client-encrypted draft saver, or nil when unpaired. Per save,
@@ -138,7 +153,8 @@ final class SingletonGraph {
                 httpClient: httpClient, serverUrl: pairing.srv, auth: RelayAuth(pairing: pairing)
             ),
             crypto: pgpCrypto,
-            accountAddress: accountAddress
+            accountAddress: accountAddress,
+            accountFingerprint: accountFingerprint(of: pairing)
         )
     }
 
@@ -161,7 +177,7 @@ final class SingletonGraph {
                 serverUrl: pairing.srv,
                 auth: auth
             ),
-            sealer: VaultSealer(vault: vault, deviceId: deviceId, inspector: pgpCrypto),
+            sealer: makeVaultSealer(for: pairing, deviceId: deviceId),
             deviceId: deviceId,
             hostileLocationEnabled: { hostileStore.enabled },
             hasDeviceCredential: { vault.hasDeviceCredential },
@@ -169,6 +185,16 @@ final class SingletonGraph {
             reportSettled: { vault.clearReportPending() },
             onState: onState
         )
+    }
+
+    /// Stores for `pairing`'s account only while that is the account stored.
+    func makeVaultSealer(for pairing: Pairing, deviceId: String) -> VaultSealer {
+        let pairingStore = securePairingStore
+        return VaultSealer(vault: enrollmentVault, deviceId: deviceId, inspector: pgpCrypto) {
+            // Without the device secret, which a lock withholds.
+            guard let stored = try? pairingStore.loadAccount() else { return false }
+            return stored.sub == pairing.sub && stored.srv == pairing.srv
+        }
     }
 
     /// Restates enrollment to the server when an acknowledgement did not land
@@ -340,6 +366,10 @@ final class SingletonGraph {
             // asks before uploading them to the new one (owner Q1).
             self?.contactSyncRepository.recordAccountIfUnknown()
             return await self?.makeAccountTeardown().run() ?? false
+        }
+        service.previousKeyRemains = { [weak self] in self?.enrollmentVault.mayHoldKey ?? true }
+        service.whileNoKeyRemains = { [weak self] save in
+            try self?.enrollmentVault.whileNoKeyRemains(save) ?? false
         }
         return service
     }()

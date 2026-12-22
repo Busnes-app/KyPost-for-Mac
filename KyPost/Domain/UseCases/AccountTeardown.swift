@@ -54,7 +54,12 @@ struct AccountTeardown {
         // left behind, it outlives the pairing that authorised putting it
         // here. The in-memory copy goes with it — destroying the sealed blob
         // while an unsealed one sits in this process would be theatre.
-        enrollmentVault?.destroy()
+        // One that will not go fails the teardown: no other account is paired
+        // while this one's key is still here.
+        if let left = enrollmentVault?.destroyReportingFailures(), !left.isEmpty {
+            Log.storage.error("Could not erase the encryption key on leaving the account: \(left.joined(separator: ", "), privacy: .public)")
+            complete = false
+        }
         // No device row is left to correct, and a pending marker must not
         // speak for whatever device is paired next.
         enrollmentVault?.forgetPendingReports()

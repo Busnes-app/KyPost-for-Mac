@@ -200,6 +200,9 @@ nonisolated enum EnrollmentVaultError: Error, Equatable {
     /// A record exists and does not decode, or its sealed header does not
     /// match the clear one. Never overwritten blind.
     case unreadableRecord
+    /// The X-Wing seed is here and its public item is not. Only the seed gives
+    /// it back, and reading that prompts (`EnrollmentVault.restoringPublicKey`).
+    case publicKeyMissing
 }
 
 /// The device-key boundary: what seals a record at rest and what opens it.
@@ -220,6 +223,8 @@ nonisolated protocol VaultKeySealing: Sendable {
 /// to (format 2: ECIES X9.63-SHA256 AES-GCM). Only opened, to migrate.
 nonisolated protocol LegacyVaultKey: Sendable {
     func open(_ sealed: Data, context: LAContext) throws -> Data
+    /// False only when the Keychain says there is no key. Never prompts.
+    var mayExist: Bool { get }
     /// Succeeds when there is no key.
     func delete() throws
 }
@@ -240,6 +245,10 @@ nonisolated struct LegacySecKeySealing: LegacyVaultKey {
             throw vaultError(from: error?.takeRetainedValue())
         }
         return plaintext
+    }
+
+    var mayExist: Bool {
+        do { return try loadDeviceKey(tag: keyTag, context: nil) != nil } catch { return true }
     }
 
     func delete() throws {
@@ -321,7 +330,11 @@ nonisolated final class EnrollmentVault: @unchecked Sendable {
     private let legacyKey: any LegacyVaultKey
     /// The authenticated context reused across opens until the app locks.
     let presence: PresenceContext
-    private let lock = NSLock()
+    /// Everything that creates or stores key material holds it, and so does
+    /// `destroy`, which can run on the main thread: never prompt under it.
+    /// Recursive: `withoutErasure` holds it around `store`.
+    private let lock = NSRecursiveLock()
+    private var erasures = 0
 
     /// The legacy Security-framework key's tag. Separate from the pairing
     /// store's service so a device unpair does not silently take the
@@ -365,6 +378,9 @@ nonisolated final class EnrollmentVault: @unchecked Sendable {
         /// A direct acknowledgement that failed transiently:
         /// `"<attempts>:<revision>"`.
         static let reportPending = "enrollment.reportPendingAttempts"
+        /// Set before `destroy` deletes anything, removed once everything is
+        /// gone. Left behind, it says a key may still be here.
+        static let eraseUnfinished = "enrollment.eraseUnfinished"
     }
 
     // MARK: - Device key
@@ -423,6 +439,73 @@ nonisolated final class EnrollmentVault: @unchecked Sendable {
             || ((try? keychain.data(forKey: Key.envelope)) ?? nil) != nil
     }
 
+    /// True unless the Keychain shows that no record is left: a read that
+    /// fails counts as one.
+    var mayHoldRecord: Bool { mayHold(Key.record, Key.envelope) }
+
+    /// "Is the last account's key still here?" — a record, a `destroy` that
+    /// did not finish, in this run or an earlier one, or a device key without
+    /// a record. Only an enrollment creates a device key, so a device that
+    /// never had an account answers no. `isEnrolled` would answer an
+    /// unreadable Keychain with "nothing here".
+    var mayHoldKey: Bool {
+        mayHoldRecord || mayHold(Key.eraseUnfinished, DeviceKeyStore.item)
+            || xwingKeys?.mayExist == true || legacyKey.mayExist
+    }
+
+    private func mayHold(_ keys: String...) -> Bool {
+        keys.contains { key in
+            do { return try keychain.data(forKey: key) != nil } catch { return true }
+        }
+    }
+
+    /// How many times `destroy` ran. Read when an enrollment starts, passed
+    /// to `withoutErasure(since:)` when it writes.
+    var erasureCount: Int {
+        lock.lock()
+        defer { lock.unlock() }
+        return erasures
+    }
+
+    /// Runs `body` only if nothing was destroyed since `count` was read, and
+    /// keeps `destroy` waiting until it returns. Never prompt inside `body`.
+    func withoutErasure<T>(since count: Int, _ body: () throws -> T) throws -> T? {
+        lock.lock()
+        defer { lock.unlock() }
+        guard erasures == count else { return nil }
+        return try body()
+    }
+
+    /// Runs `body`, which stores another account's pairing, only if no key is
+    /// left here, and returns whether it did. An enrollment for the account
+    /// being left either stored before this, and its key is seen, or comes
+    /// after it, finds the new pairing and writes nothing. Never prompt inside
+    /// `body`.
+    func whileNoKeyRemains(_ body: () throws -> Void) rethrows -> Bool {
+        lock.lock()
+        defer { lock.unlock() }
+        guard !mayHoldKey else { return false }
+        try body()
+        return true
+    }
+
+    /// Runs `write`, which takes turns with `destroy` and needs the X-Wing
+    /// public key. When that is missing, recovers it from the seed — which
+    /// prompts, so with nothing locked — and runs `write` again. `write` calls
+    /// `restore` after its own checks, so what changed during the prompt
+    /// counts before anything is stored.
+    func restoringPublicKey<T>(_ write: (_ restore: () throws -> Void) throws -> T) throws -> T {
+        do {
+            return try write {}
+        } catch EnrollmentVaultError.publicKeyMissing {
+            guard let xwingKeys else { throw EnrollmentVaultError.unavailable }
+            let publicKey = try openUnderPresence(Data()) { _, context in
+                try xwingKeys.withSeed(context: context) { try XWingCrypto.publicKey(seed: $0) }
+            }
+            return try write { try xwingKeys.restorePublicKey(publicKey) }
+        }
+    }
+
     /// Seals the record to the device key and replaces the stored one,
     /// durably and atomically, or throws and leaves the previous one exactly
     /// as it was. Never prompts: sealing uses the public half.
@@ -433,9 +516,9 @@ nonisolated final class EnrollmentVault: @unchecked Sendable {
     func store(_ record: VaultRecord) throws {
         var encoded = record.encoded()
         defer { encoded.resetBytes(in: 0..<encoded.count) }
-        let sealed = try sealing.seal(encoded)
         lock.lock()
         defer { lock.unlock() }
+        let sealed = try sealing.seal(encoded)
         try keychain.setData(
             VaultRecord.encode(record.header, format: VaultRecord.sealedFormat, tail: sealed),
             forKey: Key.record
@@ -520,6 +603,8 @@ nonisolated final class EnrollmentVault: @unchecked Sendable {
     /// and `unreadableRecord` for a record that does not decode or whose
     /// sealed header disagrees with the clear one.
     func openRecord() throws -> VaultRecord? {
+        // Before the record is read: an erase after it stops the migration.
+        let erasuresAtRead = erasureCount
         switch try storedItem() {
         case nil:
             retireLegacyKey()
@@ -530,7 +615,7 @@ nonisolated final class EnrollmentVault: @unchecked Sendable {
             if xwingKeys != nil, !blob.starts(with: XWingKeySealing.marker) {
                 // Keep the old record readable if migration fails; a future
                 // presence-checked open retries the atomic replacement.
-                do { _ = try reseal(record, replacing: raw) }
+                do { _ = try reseal(record, replacing: raw, since: erasuresAtRead) }
                 catch EnrollmentVaultError.cancelled { throw EnrollmentVaultError.cancelled }
                 catch { Log.app.error("Vault X-Wing migration deferred") }
             }
@@ -541,7 +626,7 @@ nonisolated final class EnrollmentVault: @unchecked Sendable {
         case .legacySealed(let header, let blob, let raw):
             let record = try openSealed(header, blob, with: legacyKey.open)
             do {
-                if let written = try reseal(record, replacing: raw),
+                if let written = try reseal(record, replacing: raw, since: erasuresAtRead),
                    try keychain.data(forKey: Key.record) == written {
                     try legacyKey.delete()
                 }
@@ -553,7 +638,7 @@ nonisolated final class EnrollmentVault: @unchecked Sendable {
             return record
 
         case .plain(let record, let raw):
-            _ = try reseal(record, replacing: raw)
+            _ = try reseal(record, replacing: raw, since: erasuresAtRead)
             retireLegacyKey()
             return record
         }
@@ -575,11 +660,19 @@ nonisolated final class EnrollmentVault: @unchecked Sendable {
 
     /// Seals `record` to the device key, proves the seal opens under
     /// presence, and writes it over `raw`. Returns the bytes written, or nil
-    /// when a newer record replaced `raw` meanwhile and nothing was written.
-    private func reseal(_ record: VaultRecord, replacing raw: Data?) throws -> Data? {
+    /// when a newer record replaced `raw` meanwhile, or the vault was
+    /// destroyed after `count` was read, and nothing was written. Sealing
+    /// creates the device key if there is none, so it stops there too.
+    private func reseal(_ record: VaultRecord, replacing raw: Data?, since count: Int) throws -> Data? {
         var encoded = record.encoded()
         defer { encoded.resetBytes(in: 0..<encoded.count) }
-        let sealed = try sealing.seal(encoded)
+        let resealed = try restoringPublicKey { restore in
+            try withoutErasure(since: count) {
+                try restore()
+                return try sealing.seal(encoded)
+            }
+        }
+        guard let sealed = resealed else { return nil }
         var check = try openUnderPresence(sealed, with: sealing.open)
         defer { check.resetBytes(in: 0..<check.count) }
         guard check == encoded else { throw EnrollmentVaultError.unavailable }
@@ -595,8 +688,10 @@ nonisolated final class EnrollmentVault: @unchecked Sendable {
         defer { lock.unlock() }
         if let current = try keychain.data(forKey: Key.record) {
             guard current == raw else { return false }
-        } else if raw != nil {
-            return false
+        } else {
+            // The two-item layout must still be there too: without it the
+            // vault was destroyed meanwhile, and writing would undo that.
+            guard raw == nil, try keychain.data(forKey: Key.envelope) != nil else { return false }
         }
         try keychain.setData(sealedRecord, forKey: Key.record)
         retireTwoItemLayoutLocked()
@@ -759,7 +854,13 @@ nonisolated final class EnrollmentVault: @unchecked Sendable {
         presence.invalidate()
         lock.lock()
         defer { lock.unlock() }
+        erasures += 1
         var failures: [String] = []
+        // Before the first deletion, so a crash or a failure from here on is
+        // still known after an unpair and a relaunch (`mayHoldKey`).
+        // ponytail: if this write *and* a deletion fail, only this run's
+        // failures say so; a second store for the marker would close it.
+        let marked = (try? keychain.setData(Data([1]), forKey: Key.eraseUnfinished)) != nil
         do { try keychain.remove(Key.record) } catch { failures.append("deleteRecord") }
         do { try keychain.remove(Key.envelope) } catch { failures.append("deleteEnvelope") }
         do { try keychain.remove(Key.fingerprint) } catch { failures.append("deleteFingerprint") }
@@ -771,10 +872,9 @@ nonisolated final class EnrollmentVault: @unchecked Sendable {
         do { try deviceKeys.delete() } catch { failures.append("deleteDeviceKey") }
         do { try xwingKeys?.delete() } catch { failures.append("deleteXWingKey") }
         do { try legacyKey.delete() } catch { failures.append("deleteLegacyDeviceKey") }
-        if ((try? keychain.data(forKey: Key.envelope)) ?? nil) != nil
-            || ((try? keychain.data(forKey: Key.record)) ?? nil) != nil {
-            failures.append("envelopeSurvived")
-        }
+        if mayHoldRecord { failures.append("envelopeSurvived") }
+        guard failures.isEmpty else { return marked ? failures : failures + ["markUnfinished"] }
+        do { try keychain.remove(Key.eraseUnfinished) } catch { failures.append("clearUnfinishedMark") }
         return failures
     }
 }

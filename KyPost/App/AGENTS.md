@@ -92,7 +92,16 @@ there, not at either call site. Held list actions are dropped before the first
 `await` (and the inbox cleared again at the end), so an undo deadline passing
 mid-teardown sends nothing. `run()` returns false when a step failed: unpair
 says so instead of "Pairing removed", and a replacement does not store the new
-pairing (the previous one stays, so a retry re-runs the teardown).
+pairing (the previous one stays, so a retry re-runs the teardown). An
+encryption key the vault cannot erase (`destroyReportingFailures`) is a failed
+step. An unpair has already dropped the pairing by then, so the next pairing
+asks `DeviceRegistrationService.previousKeyRemains`
+(`EnrollmentVault.mayHoldKey`: a record, a device key, or a `destroy` that did
+not finish; an unreadable Keychain counts as yes) and runs the teardown first.
+Another account's pairing is then saved only through `whileNoKeyRemains`, which
+checks and saves in one step under the vault's lock: an enrollment that began
+behind the teardown has either stored its key, which stops the pairing, or
+finds the new pairing and writes nothing.
 
 **The pairing being left is retired, not just outlived.** A replacement keeps
 the old pairing readable until the new one is saved, so each teardown step

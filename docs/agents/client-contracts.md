@@ -47,6 +47,15 @@ Each rule below is a defect someone already found once.
   the real Subject as protected headers inside the ciphertext. The outer
   envelope names From, To and Date; its `cc` is always empty. The upload is
   `{to, pgpDraft}` and a 200 counts only with `{"ok": true}`.
+- **The held key must be the account's before it signs a send or a draft.**
+  `accountFingerprint` (fresh bootstrap with this pairing's credentials,
+  fingerprint computed from its `publicKey`; the same function enrollment uses)
+  is asked before the unlock prompt, asked again after it (the key can change
+  while the prompt is up), and the last answer is compared with
+  `ownFingerprint(signingKey)`. No answer is `accountKeyUnconfirmed`, another
+  key is `keyNotTheAccounts`; both upload nothing. It only ever refuses: what
+  is encrypted to stays the local key. Never compare against
+  `PgpSendService`'s cache, which a key change outdates.
 - **`tier == "key_changed"` is a broken TOFU pin** — a distinct, louder
   outcome checked *before* "no key on file", never folded into it.
 - **There is no pickup fallback here and there must not be.** The server-side
@@ -507,6 +516,30 @@ Device envelopes (KyPost-Server #199/#201/#210):
   key; failure never falls back to an ordinary Keychain or software seed.
 - **Order: validate → store durably → hold → acknowledge.** No session install
   and no acknowledgement for material not on disk.
+- **An enrollment writes only for the account it began under.** Creating the
+  device key, storing the record and holding the session go through
+  `VaultSealer.whileStillPaired`: `EnrollmentVault.withoutErasure` makes it and
+  `destroy` take turns, and nothing is written once a `destroy` ran since the
+  enrollment began (`erasureCount`) or the stored pairing's `sub` or server
+  differs. The record is also not stored when the app locked since the envelope
+  was opened (`EnrollmentSession.epoch`).
+- **Everything that creates or stores key material holds the vault's lock, and
+  nothing prompts under it.** `destroy` takes the same lock and can run on the
+  main thread. Migration (`reseal`) seals, and so may create the device key,
+  only if no `destroy` ran since before the old record was read. When the
+  X-Wing seed is here and its public item is not, `publicKey()` throws
+  `publicKeyMissing`; `EnrollmentVault.restoringPublicKey` recovers it under
+  presence with nothing locked and runs the write again, which repeats its
+  checks before it puts the public item back. `XWingKeyStore` has a lock of
+  its own for its two items, and a bare seed is not rewritten after a `delete`.
+- **An unfinished erase is remembered.** `destroy` sets
+  `enrollment.eraseUnfinished` before its first deletion and removes it only
+  after every one succeeded, so a failed deletion or a crash still counts after
+  an unpair and a relaunch (`mayHoldKey`), and no account is paired until a
+  retry finished. A device key without a record counts too: only an enrollment
+  creates one, so a device that never had an account still pairs at once. A new
+  Keychain item or key of the vault is deleted there and counted in
+  `mayHoldKey`.
 - **Acknowledge with metadata.** A keyring is confirmed as
   `{encryptionEnrolled, envelopeVersion, materialGeneration, fingerprint}`
   with the delivered version (5, or 3 from a record stored before v3 was

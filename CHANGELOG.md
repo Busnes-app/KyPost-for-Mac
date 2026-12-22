@@ -42,6 +42,13 @@
   the server holds the account's key, the app cannot encrypt a draft to you.
   It now saves nothing, keeps the message open, and says to set up a key in
   webmail or turn off Encrypt.
+- **Your encryption key leaves with your account.** If this device cannot
+  erase it when you remove the pairing or pair another account, the app says
+  so and pairs no account until a retry has erased all of it, also after a
+  restart. Setting up encrypted mail saves nothing if the account is removed or
+  replaced meanwhile. Before sending an encrypted message or saving an
+  encrypted draft, the app also checks that the key on this device is your
+  account's current one, and again after you unlock the key.
 
 ## 0.6.1 — 2026-11-17
 

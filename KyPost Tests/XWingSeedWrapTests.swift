@@ -117,4 +117,70 @@ final class XWingSeedWrapTests: XCTestCase {
             XCTAssertEqual(try store.withSeed(context: LAContext()) { $0 }, seed)
         }
     }
+
+    private func deleteItem(_ account: String, _ service: String) {
+        SecItemDelete([kSecClass: kSecClassGenericPassword, kSecAttrService: service,
+            kSecAttrAccount: account, kSecUseDataProtectionKeychain: true] as CFDictionary)
+    }
+
+    /// Only the caller may raise the prompt the recovery needs.
+    func testALostPublicHalfIsReportedAndRestored() throws {
+        let (store, service) = try keychainStore()
+        try skipWithoutKeychain {
+            let publicKey = try store.publicKey()
+            deleteItem("public", service)
+            XCTAssertTrue(store.mayExist)
+            let seed = try seedItem(service)
+            XCTAssertThrowsError(try store.publicKey()) {
+                XCTAssertEqual($0 as? EnrollmentVaultError, .publicKeyMissing)
+            }
+            XCTAssertEqual(try seedItem(service), seed)
+            try store.restorePublicKey(publicKey)
+            try store.restorePublicKey(publicKey)
+            XCTAssertEqual(try store.publicKey(), publicKey)
+            try store.delete()
+            XCTAssertFalse(store.mayExist)
+            XCTAssertNil(try seedItem(service))
+        }
+    }
+
+    /// Wrapping a bare seed in place never lands on the key made after an
+    /// erase.
+    func testABareSeedErasedMeanwhileIsNotWrittenBack() throws {
+        let service = "kypost.tests." + UUID().uuidString
+        let minting = HookedSeedWrapKeyMinting()
+        let store = XWingKeyStore(service: service, wrapping: minting, seedFlags: [])
+        addTeardownBlock { try? store.delete() }
+        try skipWithoutKeychain {
+            let access = try XCTUnwrap(SecAccessControlCreateWithFlags(
+                nil, kSecAttrAccessibleWhenPasscodeSetThisDeviceOnly, [], nil))
+            let add: [CFString: Any] = [kSecClass: kSecClassGenericPassword, kSecAttrService: service + ".xwing.v1",
+                kSecAttrAccount: "seed", kSecUseDataProtectionKeychain: true,
+                kSecAttrAccessControl: access, kSecValueData: seed]
+            let status = SecItemAdd(add as CFDictionary, nil)
+            guard status == errSecSuccess else { throw EnrollmentVaultError.keychain(status) }
+            var next: Data?
+            minting.onMake = {
+                minting.onMake = nil
+                try store.delete()
+                next = try store.publicKey()
+            }
+            XCTAssertEqual(try store.withSeed(context: LAContext()) { $0 }, seed)
+            XCTAssertEqual(try store.withSeed(context: LAContext()) { try XWingCrypto.publicKey(seed: $0) }, next)
+        }
+    }
+}
+
+private nonisolated final class HookedSeedWrapKeyMinting: SeedWrapKeyMinting, @unchecked Sendable {
+    private let base = SoftwareSeedWrapKeyMinting()
+    var onMake: (() throws -> Void)?
+
+    func make() throws -> (blob: Data, publicKey: MLKEM768.PublicKey) {
+        try onMake?()
+        return try base.make()
+    }
+
+    func decapsulate(_ blob: Data, _ enc: Data, context: LAContext?) throws -> SymmetricKey {
+        try base.decapsulate(blob, enc, context: context)
+    }
 }

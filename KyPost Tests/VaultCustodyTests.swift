@@ -28,9 +28,12 @@ nonisolated final class FakeKeySealing: VaultKeySealing, LegacyVaultKey, @unchec
     var failOpens = false
     /// As a legacy key: whether it still exists.
     private(set) var exists = true
+    var failDeletes = false
+    var mayExist: Bool { exists }
 
     func delete() throws {
         lock.lock(); defer { lock.unlock() }
+        if failDeletes { throw EnrollmentVaultError.keychain(errSecIO) }
         exists = false
     }
 
@@ -122,6 +125,197 @@ func testVault(
         #expect(try vault.storedHeader() == ring.header)
         #expect(vault.keyringAcknowledgement()?.materialGeneration == 2)
         #expect(sealing.prompts == 0, "storing and reading the header never prompt")
+    }
+
+    /// Only a Keychain that answers "nothing" proves the key is gone.
+    @Test func anUnreadableKeychainMayStillHoldARecord() throws {
+        let store = MemoryItemStore()
+        let vault = testVault(store)
+        #expect(!vault.mayHoldRecord)
+        store.failReads = true
+        #expect(vault.mayHoldRecord)
+        #expect(vault.destroyReportingFailures().contains("envelopeSurvived"))
+    }
+
+    /// The mark is down before the first deletion, so a crash at any point
+    /// of `destroy` counts as unfinished, and goes only once all is gone.
+    @Test func destroyingIsMarkedUntilEverythingIsGone() throws {
+        let store = MemoryItemStore()
+        let legacy = FakeKeySealing()
+        let vault = testVault(store, legacyKey: legacy)
+        try vault.store(ring)
+        let heldAtEachRemoval = Box<[Bool]>([])
+        store.beforeRemove = { _ in
+            let marked = store.keys.contains("enrollment.eraseUnfinished")
+            heldAtEachRemoval.mutate { $0.append(marked) }
+        }
+        #expect(vault.destroyReportingFailures().isEmpty)
+        #expect(!heldAtEachRemoval.value.isEmpty)
+        #expect(heldAtEachRemoval.value.allSatisfy { $0 })
+        #expect(!vault.mayHoldKey)
+
+        store.beforeRemove = nil
+        store.failRemovesOf = ["enrollment.deviceKey"]
+        #expect(vault.destroyReportingFailures() == ["deleteDeviceKey"])
+        #expect(!vault.mayHoldRecord)
+        #expect(testVault(store, legacyKey: legacy).mayHoldKey, "a relaunched app knows it too")
+        store.failRemovesOf = []
+        #expect(vault.destroyReportingFailures().isEmpty)
+        #expect(!testVault(store, legacyKey: legacy).mayHoldKey)
+    }
+
+    /// Migrating the two-item layout writes a new record, but not back into
+    /// a vault that was destroyed after it was read.
+    @Test func aMigrationDoesNotUndoADestroy() throws {
+        let store = MemoryItemStore()
+        let vault = testVault(store)
+        try store.setData(Data("KEY".utf8), forKey: "enrollment.sealedEnvelope")
+        try store.setData(Data("AB".utf8), forKey: "enrollment.identityFingerprint")
+        let reads = Box(0)
+        store.beforeRead = { key in
+            guard key == "enrollment.vaultRecord" else { return }
+            reads.mutate { $0 += 1 }
+            // The read that decides whether to write, after the prompt.
+            if reads.value == 2 { vault.destroy() }
+        }
+        _ = try vault.openRecord()
+        #expect(reads.value >= 2)
+        #expect(!vault.isEnrolled)
+    }
+
+    private func xwingVault(_ store: MemoryItemStore, _ keys: FakeXWingKeys) -> EnrollmentVault {
+        EnrollmentVault(
+            keychain: store, keyTag: "org.kysecurity.mail.tests.\(UUID().uuidString)",
+            keyMinting: SoftwareKeyMinting(), xwingKeys: keys, presence: PresenceContext()
+        )
+    }
+
+    /// Migrating seals to a key it makes first. Nothing is made for a record
+    /// that was erased after it was read.
+    @Test func aMigrationResumedAfterADestroyMakesNoKey() throws {
+        let store = MemoryItemStore()
+        let keys = FakeXWingKeys()
+        let vault = xwingVault(store, keys)
+        try store.setData(Data("KEY".utf8), forKey: "enrollment.sealedEnvelope")
+        try store.setData(Data("AB".utf8), forKey: "enrollment.identityFingerprint")
+        store.beforeRead = { key in
+            // The material was read just before.
+            guard key == "enrollment.identityFingerprint" else { return }
+            store.beforeRead = nil
+            vault.destroy()
+        }
+        _ = try vault.openRecord()
+        #expect(!keys.mayExist)
+        #expect(!vault.mayHoldKey)
+    }
+
+    /// The same for a P-256 record, with the erase coming while the key is
+    /// being made: it waits, and takes that key too.
+    @Test func aDestroyWaitsForTheKeyAMigrationIsMaking() throws {
+        let store = MemoryItemStore()
+        let old = EnrollmentVault(keychain: store, keyMinting: SoftwareKeyMinting(), presence: PresenceContext())
+        try old.store(ring)
+        let keys = FakeXWingKeys()
+        let vault = xwingVault(store, keys)
+        let done = DispatchSemaphore(value: 0)
+        keys.beforePublicKey = {
+            keys.beforePublicKey = nil
+            Thread.detachNewThread {
+                vault.destroy()
+                done.signal()
+            }
+            Thread.sleep(forTimeInterval: 0.5)
+        }
+        _ = try? vault.openRecord()
+        #expect(done.wait(timeout: .now() + 20) == .success)
+        #expect(!keys.mayExist)
+        #expect(!vault.mayHoldKey)
+    }
+
+    @Test func aDeviceKeyWithoutARecordCountsAsAKey() throws {
+        let store = MemoryItemStore()
+        let keys = FakeXWingKeys()
+        let vault = xwingVault(store, keys)
+        #expect(!vault.mayHoldKey, "no account was ever here")
+        _ = try keys.publicKey()
+        #expect(vault.mayHoldKey)
+        try keys.delete()
+        _ = try DeviceKeyStore(keychain: store, minting: SoftwareKeyMinting()).loadOrCreate()
+        #expect(vault.mayHoldKey)
+        #expect(vault.destroyReportingFailures().isEmpty)
+        #expect(!vault.mayHoldKey)
+        #expect(testVault().mayHoldKey, "the fake legacy key starts out there")
+    }
+
+    /// Where the public half is needed and may have to be recovered.
+    enum PublicKeyUse: CaseIterable { case setup, storing, migrating }
+
+    /// What happens while the recovery's prompt is on screen.
+    enum DuringPrompt: CaseIterable { case nothing, destroyed, replaced }
+
+    /// A lost public half is recovered under a prompt. The vault is not
+    /// locked meanwhile, so an erase on the main thread never waits for the
+    /// user, and an account left during the prompt gets nothing.
+    @Test(arguments: PublicKeyUse.allCases, DuringPrompt.allCases)
+    func recoveringThePublicHalfPromptsWithNothingLocked(use: PublicKeyUse, during: DuringPrompt) throws {
+        let store = MemoryItemStore()
+        if use == .migrating {
+            try EnrollmentVault(keychain: store, keyMinting: SoftwareKeyMinting(), presence: PresenceContext())
+                .store(ring)
+        }
+        let keys = FakeXWingKeys(seed: Data(repeating: 101, count: 32), hasPublic: false)
+        let vault = xwingVault(store, keys)
+        let paired = Box(true)
+        let session = EnrollmentSession()
+        let sealer = VaultSealer(
+            vault: vault, deviceId: "dev", inspector: GopenPGPCrypto(), session: session,
+            pairingIsCurrent: { paired.value }
+        )
+        var delivery = V3Fixtures.delivery
+        delivery.version = 5
+        let free = Box<Bool?>(nil)
+        keys.duringPrompt = {
+            keys.duringPrompt = nil
+            let answered = DispatchSemaphore(value: 0)
+            Thread.detachNewThread {
+                _ = vault.erasureCount
+                answered.signal()
+            }
+            free.value = answered.wait(timeout: .now() + 2) == .success
+            switch during {
+            case .nothing: break
+            case .destroyed: if free.value == true { vault.destroy() }
+            case .replaced: paired.value = false
+            }
+        }
+        let work: () throws -> Void = {
+            switch use {
+            case .setup: _ = try sealer.deviceRawPublicKey()
+            case .storing:
+                _ = try sealer.importOpened(
+                    version: 5, plaintext: V3Fixtures.ringBytes, identityFingerprint: V3Fixtures.active,
+                    delivery: delivery, epoch: session.epoch
+                )
+            case .migrating: _ = try vault.openRecord()
+            }
+        }
+        // A migration belongs to the record, not to an enrollment: replacing
+        // the pairing alone, without the erase, does not stop it.
+        if during == .nothing || use == .migrating {
+            _ = try? work()
+        } else {
+            #expect(throws: (any Error).self) { try work() }
+        }
+        #expect(free.value == true, "the vault was locked during the prompt")
+        let succeeds = during == .nothing || (use == .migrating && during == .replaced)
+        #expect(keys.hasPublic == succeeds)
+        if during == .destroyed { #expect(!vault.mayHoldKey) }
+        if succeeds, use != .setup {
+            let raw = try #require(try store.data(forKey: "enrollment.vaultRecord"))
+            #expect(try #require(VaultRecord.parse(raw)).tail.starts(with: XWingKeySealing.marker))
+        } else if use != .migrating {
+            #expect(try store.data(forKey: "enrollment.vaultRecord") == nil)
+        }
     }
 
     @Test func openingIsThePresenceCheckedStep() throws {

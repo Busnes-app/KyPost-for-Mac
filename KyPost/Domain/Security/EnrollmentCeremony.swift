@@ -190,6 +190,8 @@ actor EnrollmentCeremony {
         do {
             rawPublicKey = try sealer.deviceRawPublicKey()
             keyPairLive = true
+        } catch EnrollmentSealerError.pairingEnded {
+            return accountLeft()
         } catch {
             return emit(.sealFailed("\(error)"))
         }
@@ -257,6 +259,8 @@ actor EnrollmentCeremony {
             // Not an error: the user dismissed a prompt they raised. The
             // envelope is still there, so the screen offers "Check again".
             return emit(.cancelled)
+        } catch EnrollmentSealerError.pairingEnded {
+            return accountLeft()
         } catch EnrollmentSealerError.envelopeRejected {
             return emit(.envelopeRejected)
         } catch EnrollmentSealerError.keyringRejected {
@@ -283,12 +287,20 @@ actor EnrollmentCeremony {
         return emit(.enrolled)
     }
 
+    /// Hostile Location Protection erases the vault too, with the pairing kept.
+    private func accountLeft() -> EnrollmentState {
+        emit(hostileLocationEnabled() ? .hostileLocationEnabled : .failed(pairingEndedMessage))
+    }
+
     @discardableResult
     private func emit(_ state: EnrollmentState) -> EnrollmentState {
         onState(state)
         return state
     }
 }
+
+nonisolated let pairingEndedMessage =
+    "This device's pairing changed while encrypted mail was being set up, so no key was saved."
 
 nonisolated let retiredEnvelopeMessage =
     "Your server sent this device's key in a retired format. Update your \(Brand.name) server, then start again from your browser."
@@ -311,4 +323,7 @@ nonisolated enum EnrollmentSealerError: Error, Equatable {
     /// The legacy merge with the previous record could not be built. Nothing
     /// was stored; the previous record is kept.
     case mergeFailed
+    /// The account was removed or replaced while this enrollment ran.
+    /// Nothing was stored or held.
+    case pairingEnded
 }

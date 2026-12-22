@@ -213,11 +213,15 @@ private let ring = VaultRecord(
 // MARK: - The opener, end to end
 
 @Suite(.serialized) struct HPKEOpenAndStoreTests {
-    private func sealer(_ store: MemoryItemStore) throws -> (VaultSealer, EnrollmentVault, P256.KeyAgreement.PublicKey) {
+    private func sealer(
+        _ store: MemoryItemStore,
+        session: EnrollmentSession = EnrollmentSession(),
+        pairingIsCurrent: @escaping @Sendable () -> Bool = { true }
+    ) throws -> (VaultSealer, EnrollmentVault, P256.KeyAgreement.PublicKey) {
         let vault = hpkeVault(store)
         let key = try DeviceKeyStore(keychain: store, minting: SoftwareKeyMinting()).loadOrCreate()
         #expect(try vault.rawPublicKey() == key.publicKey.x963Representation)
-        let sealer = VaultSealer(vault: vault, deviceId: "dev", inspector: GopenPGPCrypto(), session: EnrollmentSession())
+        let sealer = VaultSealer(vault: vault, deviceId: "dev", inspector: GopenPGPCrypto(), session: session, pairingIsCurrent: pairingIsCurrent)
         return (sealer, vault, key.publicKey)
     }
 
@@ -242,6 +246,87 @@ private let ring = VaultRecord(
         #expect(VaultRecord.parse(raw)?.format == VaultRecord.sealedFormat)
         #expect(raw.range(of: V3Fixtures.ringBytes) == nil)
         #expect(try vault.openRecord()?.material == V3Fixtures.ringBytes)
+    }
+
+    /// What can happen to the account while its enrollment holds the opened
+    /// key and has not stored it yet.
+    enum Leaving: CaseIterable {
+        /// Unpaired: the teardown ran and no pairing is stored.
+        case removed
+        /// The teardown of a replacement ran; its old pairing is still stored.
+        case beingReplaced
+        /// Another account's pairing is stored.
+        case replaced
+        /// The app locked. The account stays, but this enrollment is over.
+        case locked
+    }
+
+    /// An enrollment that finishes after its account was left stores nothing
+    /// and holds nothing.
+    @Test(arguments: Leaving.allCases)
+    func anAccountLeftBeforeTheKeyIsStoredGetsNothing(leaving: Leaving) async throws {
+        let store = MemoryItemStore()
+        let session = EnrollmentSession()
+        let paired = Box(true)
+        let (sealer, vault, publicKey) = try sealer(store, session: session) { paired.value }
+        let json = try sealHPKE(version: 5, plaintext: V3Fixtures.ringBytes, to: publicKey)
+        // The first look at the stored record comes after the envelope opened.
+        let looked = Box(false)
+        store.beforeRead = { key in
+            guard key == "enrollment.vaultRecord", !looked.value else { return }
+            looked.value = true
+            switch leaving {
+            case .removed: paired.value = false; vault.destroy(); session.clear()
+            case .beingReplaced: vault.destroy()
+            case .replaced: paired.value = false
+            case .locked: session.clear()
+            }
+        }
+        await #expect {
+            _ = try await sealer.openAndStore(
+                envelopeJSON: json, identityFingerprint: V3Fixtures.active, delivery: v5Delivery
+            )
+        } throws: { error in
+            leaving == .locked
+                ? error as? EnrollmentVaultError == .cancelled
+                : error as? EnrollmentSealerError == .pairingEnded
+        }
+        #expect(looked.value)
+        #expect(try store.data(forKey: "enrollment.vaultRecord") == nil)
+        #expect(!session.isHeld)
+        if leaving != .locked {
+            #expect(throws: EnrollmentSealerError.pairingEnded) { try sealer.deviceRawPublicKey() }
+        }
+        if leaving == .removed || leaving == .beingReplaced {
+            #expect(try store.data(forKey: "enrollment.deviceKey") == nil, "no new device key either")
+        }
+    }
+
+    /// A teardown that starts between the last check and the write waits for
+    /// the write, and then erases it.
+    @Test func aTeardownWaitsForTheStoreAndErasesIt() async throws {
+        let store = MemoryItemStore()
+        let opened = Box(false)
+        let erase = Box<@Sendable () -> Void>({})
+        let teardown = Box<Task<Void, Never>?>(nil)
+        let (sealer, vault, publicKey) = try sealer(store) {
+            if opened.value, teardown.value == nil {
+                let erase = erase.value
+                teardown.value = Task.detached { erase() }
+                // Long enough for it to finish if nothing held it back.
+                Thread.sleep(forTimeInterval: 0.3)
+            }
+            return true
+        }
+        erase.value = { vault.destroy() }
+        store.beforeRead = { if $0 == "enrollment.vaultRecord" { opened.value = true } }
+        let json = try sealHPKE(version: 5, plaintext: V3Fixtures.ringBytes, to: publicKey)
+        _ = try await sealer.openAndStore(
+            envelopeJSON: json, identityFingerprint: V3Fixtures.active, delivery: v5Delivery
+        )
+        let running = try #require(teardown.value)
+        await running.value
+        #expect(try store.data(forKey: "enrollment.vaultRecord") == nil)
     }
 
     @Test func aV4KeyOpens() async throws {
