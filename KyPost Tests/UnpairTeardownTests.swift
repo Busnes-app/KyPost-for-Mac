@@ -25,9 +25,9 @@ import Testing
     /// Storing seals to the device key, which a test host has none of: the
     /// graph's vault gets the fake one, on the graph's own Keychain and a
     /// throwaway tag (destroy deletes the key by tag).
-    private func useFakeDeviceKey(_ graph: SingletonGraph) {
+    private func useFakeDeviceKey(_ graph: SingletonGraph, keychain: (any SecureItemStoring)? = nil) {
         graph.enrollmentVault = EnrollmentVault(
-            keychain: graph.keychain,
+            keychain: keychain ?? graph.keychain,
             keyTag: "org.kysecurity.mail.tests.\(UUID().uuidString)",
             sealing: FakeKeySealing(),
             presence: PresenceContext()
@@ -312,6 +312,92 @@ import Testing
         #expect(graph.mailCursorStore.cursor(pairingId: "u1", folder: "INBOX") == "")
         #expect(graph.inboxViewModel.undoMessage == nil)
         #expect(graph.inboxViewModel.emails.isEmpty)
+    }
+
+    private func pairAnotherAccount(_ graph: SingletonGraph) async -> RegistrationOutcome {
+        let connections = StubPairingConnections(client: stubClient(
+            json: #"{"ok": true, "deviceId": "dev-2", "deviceSecret": "s-2"}"#
+        ))
+        graph.deviceRegistrationService.makePairingConnection = { connections.make(host: $0, pin: $1) }
+        return await graph.deviceRegistrationService.pair(
+            params: PairingParams(sub: "u2", srv: server, pt: "pt-b"), deviceToken: "apns"
+        )
+    }
+
+    /// An encryption key that cannot be erased stops the next account from
+    /// being paired, whether it is paired over this one or after an unpair,
+    /// until a retry has erased it.
+    @Test(arguments: [false, true])
+    func noAccountIsPairedWhileTheLastOnesKeyIsStillHere(unpairFirst: Bool) async throws {
+        let graph = try makeGraph()
+        let items = MemoryItemStore()
+        useFakeDeviceKey(graph, keychain: items)
+        try graph.securePairingStore.savePairing(Pairing(
+            sub: "u1", deviceSecret: "", srv: server, registrationUrl: nil,
+            pairingToken: "pt", lastDeviceId: nil, pairedAt: Date()
+        ))
+        try graph.enrollmentVault.store(
+            privateKey: Data("-----BEGIN PGP PRIVATE KEY BLOCK-----".utf8),
+            identityFingerprint: "AABBCCDDEEFF00112233445566778899AABBCCDD"
+        )
+        items.failRemoves = true
+
+        if unpairFirst {
+            let viewModel = makeViewModel(graph)
+            await viewModel.unpair()
+            #expect(viewModel.statusMessage?.contains("encryption key could not be erased") == true)
+        }
+        guard case .failure(let message) = await pairAnotherAccount(graph) else {
+            Issue.record("Expected a refusal")
+            return
+        }
+        #expect(message.contains("Try again"))
+        #expect(try graph.securePairingStore.loadPairing()?.sub == (unpairFirst ? nil : "u1"))
+        #expect(graph.enrollmentVault.isEnrolled)
+
+        items.failRemoves = false
+        guard case .success = await pairAnotherAccount(graph) else {
+            Issue.record("Expected the retry to pair")
+            return
+        }
+        #expect(try graph.securePairingStore.loadPairing()?.sub == "u2")
+        #expect(!graph.enrollmentVault.mayHoldRecord)
+    }
+
+    /// What the graph hands compose asks the server for the account's key,
+    /// with this pairing's credentials, and refuses any other held key.
+    @Test(arguments: [true, false])
+    func composeOnlyUsesTheAccountsOwnKey(isTheAccounts: Bool) async throws {
+        let graph = try makeGraph()
+        useFakeDeviceKey(graph)
+        try graph.securePairingStore.savePairing(Pairing(
+            sub: "u1", deviceSecret: "s1", srv: server, registrationUrl: nil,
+            pairingToken: "pt", lastDeviceId: "dev-1", pairedAt: Date()
+        ))
+        try graph.enrollmentVault.store(
+            privateKey: Data(V3Fixtures.memberArmor(0).utf8), identityFingerprint: V3Fixtures.active
+        )
+        let account = try GopenPGPCrypto().ownPublicKey(
+            privateKey: Data(V3Fixtures.memberArmor(isTheAccounts ? 0 : 1).utf8)
+        )
+        let bootstrap = try JSONSerialization.data(withJSONObject: ["hasIdentity": true, "publicKey": account])
+        let asked = Box<[String?]>([])
+        graph.httpClient = HTTPClient { request in
+            let isBootstrap = request.url!.path == "/api/pgp/bootstrap"
+            if isBootstrap {
+                asked.mutate { $0.append(request.value(forHTTPHeaderField: "X-Kypost-Device-Id")) }
+            }
+            let response = HTTPURLResponse(url: request.url!, statusCode: 200, httpVersion: nil, headerFields: nil)!
+            return (isBootstrap ? bootstrap : Data(#"{"ok": true}"#.utf8), response)
+        }
+        EnrollmentSession.shared.clear()
+        defer { EnrollmentSession.shared.clear() }
+
+        let saver = try #require(graph.makeClientEncryptedDraftSaver(accountAddress: "me@example.com"))
+        let outcome = await saver.save(draft: ClientSendDraft(to: "a@example.com", subject: "Hi", body: "Text"))
+
+        #expect(outcome == (isTheAccounts ? .saved : .keyNotTheAccounts))
+        #expect(asked.value == ["dev-1"])
     }
 
     private func seedMail(_ graph: SingletonGraph) async throws {

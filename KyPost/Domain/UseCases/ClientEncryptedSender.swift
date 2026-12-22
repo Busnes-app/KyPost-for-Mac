@@ -144,6 +144,12 @@ nonisolated enum ClientSendOutcome: Equatable, Sendable {
     /// The relay refused: the account's keys changed after this device's were
     /// delivered. Set up encryption on this device again.
     case pgpStateChanged
+    /// The account's current key could not be looked up, so the key held here
+    /// could not be checked against it. Nothing was signed; trying again helps.
+    case accountKeyUnconfirmed
+    /// The key held here is not the account's current key. Set up encryption
+    /// on this device again.
+    case keyNotTheAccounts
 }
 
 nonisolated struct ClientEncryptedSender: Sendable {
@@ -161,6 +167,10 @@ nonisolated struct ClientEncryptedSender: Sendable {
     /// `sendingAddresses[0]`. The relay compares each delivery's own header
     /// against it and answers 403 on a mismatch.
     private let accountAddress: String
+    /// The account's key fingerprint, computed from the key the server has
+    /// for it; nil when it cannot be told. It can only refuse: what is
+    /// encrypted to is still the key held here.
+    private let accountFingerprint: @Sendable () async -> String?
     private let now: @Sendable () -> Date
     private let boundaryToken: @Sendable () -> String
 
@@ -171,6 +181,7 @@ nonisolated struct ClientEncryptedSender: Sendable {
         crypto: any PgpEncrypting,
         pins: @escaping @MainActor @Sendable () -> RecipientPinSnapshot,
         accountAddress: String,
+        accountFingerprint: @escaping @Sendable () async -> String?,
         session: EnrollmentSession = .shared,
         now: @escaping @Sendable () -> Date = { Date() },
         boundaryToken: @escaping @Sendable () -> String = PgpMimeWriter.randomBoundaryToken
@@ -181,6 +192,7 @@ nonisolated struct ClientEncryptedSender: Sendable {
         self.crypto = crypto
         self.pins = pins
         self.accountAddress = accountAddress
+        self.accountFingerprint = accountFingerprint
         self.session = session
         self.now = now
         self.boundaryToken = boundaryToken
@@ -252,6 +264,12 @@ nonisolated struct ClientEncryptedSender: Sendable {
         // thing client-side protection exists to prevent.
         guard missing.isEmpty else { return .keysMissing(missing) }
 
+        // The key held here must be the account's before it signs anything.
+        // Asked before the prompt, which a refusal would make pointless.
+        guard let expected = await accountFingerprint(), !expected.isEmpty else {
+            return .accountKeyUnconfirmed
+        }
+
         if !session.isHeld {
             // As in the reader: a lock during the open wins.
             let epoch = session.epoch
@@ -316,6 +334,13 @@ nonisolated struct ClientEncryptedSender: Sendable {
         let prepared: Prepared = session.withMaterial { material in
             guard let material else { return .stop(.notEnrolled) }
             let privateKey = material.signingKey
+            do {
+                guard try crypto.ownFingerprint(privateKey: privateKey) == expected else {
+                    return .stop(.keyNotTheAccounts)
+                }
+            } catch {
+                return .stop(.encryptFailed(Self.message(for: error)))
+            }
 
             var deliveries: [ClientEncryptedDelivery] = []
             for recipients in groups {

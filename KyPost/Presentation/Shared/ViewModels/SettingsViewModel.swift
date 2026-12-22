@@ -257,6 +257,8 @@ final class SettingsViewModel {
         }
         let pairingNote = pairingCleared && tornDown
             ? "Pairing removed"
+            : enrollmentVault?.mayHoldRecord == true
+            ? "Pairing removed, but this account's encryption key could not be erased from this device. Pairing again erases it first; until it is gone, no account can be paired here."
             : "Pairing removed, but some of this account's data could not be erased from this device."
         statusMessage = contactsNote.map { "\(pairingNote.hasSuffix(".") ? pairingNote : pairingNote + ".") \($0)" }
             ?? pairingNote

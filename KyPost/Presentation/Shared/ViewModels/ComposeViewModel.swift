@@ -936,6 +936,10 @@ final class ComposeViewModel {
             errorMessage = "This device holds older encryption keys. Set up encryption on this device again in Settings, then send."
         case .pgpStateChanged:
             errorMessage = "Your account's encryption keys changed since this device was set up. Set up encryption on this device again in Settings, then send."
+        case .accountKeyUnconfirmed:
+            errorMessage = "Couldn't check this device's encryption key against your account, so nothing was sent. Try again."
+        case .keyNotTheAccounts:
+            errorMessage = "The encryption key on this device isn't your account's current key, so nothing was sent. Set up encryption on this device again in Settings, then send."
         }
     }
 
@@ -1049,6 +1053,10 @@ final class ComposeViewModel {
             errorMessage = "Couldn't unlock this device's key: \(message)"
         case .encryptFailed(let message):
             errorMessage = "Couldn't encrypt this draft: \(message)"
+        case .accountKeyUnconfirmed:
+            errorMessage = "Couldn't check this device's encryption key against your account, so nothing was saved to Drafts. Try again."
+        case .keyNotTheAccounts:
+            errorMessage = "The encryption key on this device isn't your account's current key, so nothing was saved to Drafts. Set up encryption on this device again in Settings, then save again."
         case .saveFailed(let outcome):
             let reason = outcome.reason
             errorMessage = reason.isEmpty

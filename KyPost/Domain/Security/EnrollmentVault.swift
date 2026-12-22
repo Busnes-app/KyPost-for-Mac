@@ -423,6 +423,15 @@ nonisolated final class EnrollmentVault: @unchecked Sendable {
             || ((try? keychain.data(forKey: Key.envelope)) ?? nil) != nil
     }
 
+    /// True unless the Keychain shows that no record is left: a read that
+    /// fails counts as one. For "is the last account's key gone?", where
+    /// `isEnrolled` would answer an unreadable Keychain with "nothing here".
+    var mayHoldRecord: Bool {
+        [Key.record, Key.envelope].contains { key in
+            do { return try keychain.data(forKey: key) != nil } catch { return true }
+        }
+    }
+
     /// Seals the record to the device key and replaces the stored one,
     /// durably and atomically, or throws and leaves the previous one exactly
     /// as it was. Never prompts: sealing uses the public half.
@@ -771,10 +780,7 @@ nonisolated final class EnrollmentVault: @unchecked Sendable {
         do { try deviceKeys.delete() } catch { failures.append("deleteDeviceKey") }
         do { try xwingKeys?.delete() } catch { failures.append("deleteXWingKey") }
         do { try legacyKey.delete() } catch { failures.append("deleteLegacyDeviceKey") }
-        if ((try? keychain.data(forKey: Key.envelope)) ?? nil) != nil
-            || ((try? keychain.data(forKey: Key.record)) ?? nil) != nil {
-            failures.append("envelopeSurvived")
-        }
+        if mayHoldRecord { failures.append("envelopeSurvived") }
         return failures
     }
 }

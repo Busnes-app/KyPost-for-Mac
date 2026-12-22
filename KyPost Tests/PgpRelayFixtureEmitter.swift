@@ -102,6 +102,7 @@ private final class BodyCapture: @unchecked Sendable {
             crypto: GopenPGPCrypto(),
             pins: { .none },
             accountAddress: fixtureAddress,
+            accountFingerprint: { PgpFingerprint.compute(fromArmored: TestPgpFixtures.armoredPublic) },
             session: EnrollmentSession(),
             now: { Date(timeIntervalSince1970: 1_787_000_000) }
         )

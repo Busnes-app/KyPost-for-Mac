@@ -43,6 +43,8 @@ private final class RecordingCrypto: PgpEncrypting, @unchecked Sendable {
     var error: PgpCryptoError?
     var ownKey = "OWN-PUBLIC-KEY"
 
+    func ownFingerprint(privateKey: Data) throws -> String? { "OWN-FINGERPRINT" }
+
     func encryptAndSign(
         plaintext: Data,
         recipientKeys: [String],
@@ -73,6 +75,7 @@ private func makeSender(
     crypto: RecordingCrypto = RecordingCrypto(),
     pins: RecipientPinSnapshot = .none,
     accountAddress: String = "me@example.com",
+    accountFingerprint: String? = "OWN-FINGERPRINT",
     session: EnrollmentSession = EnrollmentSession()
 ) -> ClientEncryptedSender {
     ClientEncryptedSender(
@@ -82,6 +85,7 @@ private func makeSender(
         crypto: crypto,
         pins: { pins },
         accountAddress: accountAddress,
+        accountFingerprint: { accountFingerprint },
         session: session,
         now: { Date(timeIntervalSince1970: 1_760_000_000) },
         boundaryToken: { "FIXEDTOKEN" }
@@ -96,6 +100,36 @@ private func makeSender(
         let sender = makeSender(resolve: .success([usable("a@b.com")]), accountAddress: "   ")
         let outcome = await sender.send(draft: ClientSendDraft(to: "a@b.com"))
         #expect(outcome == .noAccountAddress)
+    }
+
+    /// A key that is not the account's signs nothing and sends nothing,
+    /// whether it was just opened or already held.
+    @Test(arguments: [false, true])
+    func aKeyThatIsNotTheAccountsSendsNothing(alreadyHeld: Bool) async {
+        let session = EnrollmentSession()
+        if alreadyHeld { session.put(armoredKey: "PRIVATE") }
+        let transport = RecordingTransport()
+        let crypto = RecordingCrypto()
+        let sender = makeSender(
+            resolve: .success([usable("a@b.com")]), transport: transport, crypto: crypto,
+            accountFingerprint: "ANOTHER-FINGERPRINT", session: session
+        )
+        #expect(await sender.send(draft: ClientSendDraft(to: "a@b.com")) == .keyNotTheAccounts)
+        #expect(crypto.encryptCalls.isEmpty)
+        #expect(transport.sent == nil)
+    }
+
+    /// Unknown is not a match, and is refused before the unlock prompt: the
+    /// opener would answer `.cancelled` if it were ever reached.
+    @Test(arguments: [nil, ""] as [String?])
+    func anUnknownAccountKeySendsNothing(fingerprint: String?) async {
+        let transport = RecordingTransport()
+        let sender = makeSender(
+            opener: .cancelled, resolve: .success([usable("a@b.com")]), transport: transport,
+            accountFingerprint: fingerprint
+        )
+        #expect(await sender.send(draft: ClientSendDraft(to: "a@b.com")) == .accountKeyUnconfirmed)
+        #expect(transport.sent == nil)
     }
 
     /// A send that was going to be refused anyway must not interrupt the user
@@ -549,6 +583,7 @@ private func makeSender(
         crypto: crypto,
         pins: { pinBox.snapshot },
         accountAddress: "me@example.com",
+        accountFingerprint: { "OWN-FINGERPRINT" },
         session: EnrollmentSession(),
         now: { Date(timeIntervalSince1970: 1_760_000_000) },
         boundaryToken: { "FIXEDTOKEN" }

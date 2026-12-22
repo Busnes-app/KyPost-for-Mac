@@ -150,6 +150,16 @@ protocol PgpEncrypting: Sendable {
     /// `publicKey`: a hostile server supplying "your" key would otherwise get
     /// a readable copy of every message sent.
     func ownPublicKey(privateKey: Data) throws -> String
+
+    /// The fingerprint of the key this device holds, or nil when it cannot be
+    /// computed. Compared with the account's before anything is signed.
+    func ownFingerprint(privateKey: Data) throws -> String?
+}
+
+extension PgpEncrypting {
+    func ownFingerprint(privateKey: Data) throws -> String? {
+        PgpFingerprint.compute(fromArmored: try ownPublicKey(privateKey: privateKey))
+    }
 }
 
 /// Revocation of keys pinned on this device (Android #191).

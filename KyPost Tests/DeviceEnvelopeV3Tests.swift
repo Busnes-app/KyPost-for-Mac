@@ -605,6 +605,8 @@ nonisolated final class MemoryItemStore: SecureItemStoring, @unchecked Sendable 
     private let lock = NSLock()
     private var items: [String: Data] = [:]
     var failWrites = false
+    var failReads = false
+    var failRemoves = false
 
     func setData(_ data: Data, forKey key: String) throws {
         lock.lock(); defer { lock.unlock() }
@@ -614,11 +616,13 @@ nonisolated final class MemoryItemStore: SecureItemStoring, @unchecked Sendable 
 
     func data(forKey key: String) throws -> Data? {
         lock.lock(); defer { lock.unlock() }
+        if failReads { throw KeychainStorage.KeychainError(status: errSecInteractionNotAllowed) }
         return items[key]
     }
 
     func remove(_ key: String) throws {
         lock.lock(); defer { lock.unlock() }
+        if failRemoves { throw KeychainStorage.KeychainError(status: errSecIO) }
         items[key] = nil
     }
 

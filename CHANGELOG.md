@@ -36,6 +36,14 @@
   your key, cached mail and any message you are writing. It checks again when
   you come back to the app, or when you choose "Check again".
 
+### Fixed
+
+- **Your encryption key leaves with your account.** If this device cannot
+  erase it when you remove the pairing or pair another account, the app says
+  so and pairs no account until a retry has erased it. Before sending an
+  encrypted message or saving an encrypted draft, the app also checks that the
+  key on this device is your account's current one.
+
 ## 0.6.1 — 2026-11-17
 
 ### Added

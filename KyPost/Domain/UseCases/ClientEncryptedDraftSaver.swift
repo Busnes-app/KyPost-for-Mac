@@ -40,6 +40,12 @@ nonisolated enum DraftSaveOutcome: Equatable, Sendable {
     case noRecipient
     case unsealFailed(String)
     case encryptFailed(String)
+    /// The account's current key could not be looked up, so the key held here
+    /// could not be checked against it. Nothing was signed; trying again helps.
+    case accountKeyUnconfirmed
+    /// The key held here is not the account's current key. Set up encryption
+    /// on this device again.
+    case keyNotTheAccounts
     case saveFailed(MailOutcome)
 }
 
@@ -50,6 +56,10 @@ nonisolated struct ClientEncryptedDraftSaver: Sendable {
     private let session: EnrollmentSession
     /// Bootstrap's `sendingAddresses[0]`, the draft's `From`.
     private let accountAddress: String
+    /// The account's key fingerprint, computed from the key the server has
+    /// for it; nil when it cannot be told. It can only refuse: what is
+    /// encrypted to is still the key held here.
+    private let accountFingerprint: @Sendable () async -> String?
     private let now: @Sendable () -> Date
     private let boundaryToken: @Sendable () -> String
 
@@ -58,6 +68,7 @@ nonisolated struct ClientEncryptedDraftSaver: Sendable {
         transport: any ClientEncryptedDraftTransport,
         crypto: any PgpEncrypting,
         accountAddress: String,
+        accountFingerprint: @escaping @Sendable () async -> String?,
         session: EnrollmentSession = .shared,
         now: @escaping @Sendable () -> Date = { Date() },
         boundaryToken: @escaping @Sendable () -> String = PgpMimeWriter.randomBoundaryToken
@@ -66,6 +77,7 @@ nonisolated struct ClientEncryptedDraftSaver: Sendable {
         self.transport = transport
         self.crypto = crypto
         self.accountAddress = accountAddress
+        self.accountFingerprint = accountFingerprint
         self.session = session
         self.now = now
         self.boundaryToken = boundaryToken
@@ -77,6 +89,12 @@ nonisolated struct ClientEncryptedDraftSaver: Sendable {
 
         let fields = splitRecipientFields(to: draft.to, cc: draft.cc, bcc: draft.bcc)
         guard !fields.to.isEmpty else { return .noRecipient }
+
+        // The key held here must be the account's before it signs anything.
+        // Asked before the prompt, which a refusal would make pointless.
+        guard let expected = await accountFingerprint(), !expected.isEmpty else {
+            return .accountKeyUnconfirmed
+        }
 
         if !session.isHeld {
             // As in the sender: a lock during the open wins.
@@ -122,6 +140,9 @@ nonisolated struct ClientEncryptedDraftSaver: Sendable {
         let prepared: Prepared = session.withMaterial { material in
             guard let material else { return .stop(.notEnrolled) }
             do {
+                guard try crypto.ownFingerprint(privateKey: material.signingKey) == expected else {
+                    return .stop(.keyNotTheAccounts)
+                }
                 let ownKey = try crypto.ownPublicKey(privateKey: material.signingKey)
                 let armored = try crypto.encryptAndSign(
                     plaintext: protectedContent,

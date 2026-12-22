@@ -47,6 +47,14 @@ Each rule below is a defect someone already found once.
   the real Subject as protected headers inside the ciphertext. The outer
   envelope names From, To and Date; its `cc` is always empty. The upload is
   `{to, pgpDraft}` and a 200 counts only with `{"ok": true}`.
+- **The held key must be the account's before it signs a send or a draft.**
+  `accountFingerprint` (fresh bootstrap with this pairing's credentials,
+  fingerprint computed from its `publicKey`; the same function enrollment uses)
+  is asked before the unlock prompt and compared with
+  `ownFingerprint(signingKey)`. No answer is `accountKeyUnconfirmed`, another
+  key is `keyNotTheAccounts`; both upload nothing. It only ever refuses: what
+  is encrypted to stays the local key. Never compare against
+  `PgpSendService`'s cache, which a key change outdates.
 - **`tier == "key_changed"` is a broken TOFU pin** — a distinct, louder
   outcome checked *before* "no key on file", never folded into it.
 - **There is no pickup fallback here and there must not be.** The server-side

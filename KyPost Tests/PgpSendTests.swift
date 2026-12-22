@@ -507,6 +507,7 @@ private func makeCompose(
                 ),
                 crypto: StubDraftCrypto(),
                 accountAddress: address,
+                accountFingerprint: { "OWN" },
                 session: EnrollmentSession()
             )
         },
@@ -528,6 +529,7 @@ private struct StubDraftCrypto: PgpEncrypting {
         "-----BEGIN PGP MESSAGE-----\nOPAQUE\n-----END PGP MESSAGE-----"
     }
     func ownPublicKey(privateKey: Data) throws -> String { "OWN" }
+    func ownFingerprint(privateKey: Data) throws -> String? { "OWN" }
 }
 
 /// Compose shows notices verbatim: a lost line continuation shows up as a run

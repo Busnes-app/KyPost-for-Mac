@@ -62,6 +62,8 @@ private final class RecordingDraftCrypto: PgpEncrypting, @unchecked Sendable {
         return armoredCiphertext
     }
 
+    func ownFingerprint(privateKey: Data) throws -> String? { "OWN-FINGERPRINT" }
+
     func ownPublicKey(privateKey: Data) throws -> String {
         if let ownKeyError { throw ownKeyError }
         return Self.ownKey(for: privateKey)
@@ -73,6 +75,7 @@ private func makeSaver(
     transport: RecordingDraftTransport = RecordingDraftTransport(),
     crypto: RecordingDraftCrypto = RecordingDraftCrypto(),
     accountAddress: String = "me@example.com",
+    accountFingerprint: String? = "OWN-FINGERPRINT",
     session: EnrollmentSession = EnrollmentSession(),
     now: @escaping @Sendable () -> Date = { Date(timeIntervalSince1970: 1_760_000_000) }
 ) -> ClientEncryptedDraftSaver {
@@ -81,6 +84,7 @@ private func makeSaver(
         transport: transport,
         crypto: crypto,
         accountAddress: accountAddress,
+        accountFingerprint: { accountFingerprint },
         session: session,
         now: now,
         boundaryToken: { "FIXEDTOKEN" }
@@ -267,10 +271,37 @@ private func outerHeaders(_ message: String) -> [String] {
         let opener = LockingOpener(session: session)
         let saver = ClientEncryptedDraftSaver(
             opener: opener, transport: transport, crypto: RecordingDraftCrypto(),
-            accountAddress: "me@example.com", session: session
+            accountAddress: "me@example.com", accountFingerprint: { "OWN-FINGERPRINT" }, session: session
         )
         #expect(await saver.save(draft: fullDraft) == .cancelled)
         #expect(!session.isHeld)
+        #expect(transport.saved.isEmpty)
+    }
+
+    /// A key that is not the account's encrypts nothing and uploads nothing,
+    /// whether it was just opened or already held.
+    @Test(arguments: [false, true])
+    func aKeyThatIsNotTheAccountsSavesNothing(alreadyHeld: Bool) async {
+        let session = EnrollmentSession()
+        if alreadyHeld { session.put(armoredKey: "PRIVATE") }
+        let transport = RecordingDraftTransport()
+        let crypto = RecordingDraftCrypto()
+        let saver = makeSaver(
+            transport: transport, crypto: crypto, accountFingerprint: "ANOTHER-FINGERPRINT", session: session
+        )
+        #expect(await saver.save(draft: fullDraft) == .keyNotTheAccounts)
+        #expect(crypto.calls.isEmpty)
+        #expect(transport.saved.isEmpty)
+    }
+
+    /// Unknown is not a match, and is refused without raising the prompt.
+    @Test(arguments: [nil, ""] as [String?])
+    func anUnknownAccountKeySavesNothing(fingerprint: String?) async {
+        let opener = RecordingOpener()
+        let transport = RecordingDraftTransport()
+        let saver = makeSaver(opener: opener, transport: transport, accountFingerprint: fingerprint)
+        #expect(await saver.save(draft: fullDraft) == .accountKeyUnconfirmed)
+        #expect(opener.calls == 0)
         #expect(transport.saved.isEmpty)
     }
 

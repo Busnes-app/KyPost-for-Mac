@@ -124,8 +124,23 @@ final class SingletonGraph {
             ),
             crypto: pgpCrypto,
             pins: { [recipientPinStore, pgpCrypto] in recipientPinStore.snapshot(revocation: pgpCrypto) },
-            accountAddress: accountAddress
+            accountAddress: accountAddress,
+            accountFingerprint: accountFingerprint(of: pairing)
         )
+    }
+
+    /// The account's key fingerprint as the server has it now, asked with this
+    /// pairing's own credentials. Fetched per send, not read from
+    /// `pgpSendService`'s cache: after a key change and a new enrollment the
+    /// cache would refuse the right key. The same answer enrollment commits to.
+    private func accountFingerprint(of pairing: Pairing) -> @Sendable () async -> String? {
+        let client = EnrollmentClient(
+            httpClient: httpClient,
+            bootstrapClient: pgpSendClient,
+            serverUrl: pairing.srv,
+            auth: RelayAuth(pairing: pairing)
+        )
+        return { await client.identityFingerprint() }
     }
 
     /// Builds a client-encrypted draft saver, or nil when unpaired. Per save,
@@ -138,7 +153,8 @@ final class SingletonGraph {
                 httpClient: httpClient, serverUrl: pairing.srv, auth: RelayAuth(pairing: pairing)
             ),
             crypto: pgpCrypto,
-            accountAddress: accountAddress
+            accountAddress: accountAddress,
+            accountFingerprint: accountFingerprint(of: pairing)
         )
     }
 
@@ -341,6 +357,7 @@ final class SingletonGraph {
             self?.contactSyncRepository.recordAccountIfUnknown()
             return await self?.makeAccountTeardown().run() ?? false
         }
+        service.previousKeyRemains = { [weak self] in self?.enrollmentVault.mayHoldRecord ?? true }
         return service
     }()
 

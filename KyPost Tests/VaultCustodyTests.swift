@@ -124,6 +124,16 @@ func testVault(
         #expect(sealing.prompts == 0, "storing and reading the header never prompt")
     }
 
+    /// Only a Keychain that answers "nothing" proves the key is gone.
+    @Test func anUnreadableKeychainMayStillHoldARecord() throws {
+        let store = MemoryItemStore()
+        let vault = testVault(store)
+        #expect(!vault.mayHoldRecord)
+        store.failReads = true
+        #expect(vault.mayHoldRecord)
+        #expect(vault.destroyReportingFailures().contains("envelopeSurvived"))
+    }
+
     @Test func openingIsThePresenceCheckedStep() throws {
         let sealing = FakeKeySealing()
         let vault = testVault(sealing: sealing)

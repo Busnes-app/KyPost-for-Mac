@@ -75,6 +75,12 @@ final class DeviceRegistrationService {
     /// Returns false when a step failed: the new pairing is then not stored.
     var onAccountReplaced: (@MainActor () async -> Bool)?
 
+    /// Whether an account that was unpaired left its encryption key here. The
+    /// unpair already dropped its pairing, so this is the only sign that
+    /// `onAccountReplaced` has to run again before anyone is paired. Wired by
+    /// SingletonGraph to the vault.
+    var previousKeyRemains: () -> Bool = { false }
+
     /// One registration per (kind, pairing token, device token). A pairing
     /// deep link is delivered to every open main window, so without this
     /// guard a single click could register the same computer several times
@@ -536,7 +542,7 @@ final class DeviceRegistrationService {
         let isExistingPairingWithoutStamp = isSameAccount && pushSettingsStore.lastRegisteredAt == nil
         let replacesAccount: Bool = switch previous {
         case .success(let account?): account.sub != params.sub || account.srv != params.srv
-        case .success(nil): false
+        case .success(nil): previousKeyRemains()
         case .failure: true
         }
         // Stored only once the previous account is gone: a pairing saved
