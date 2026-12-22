@@ -550,8 +550,10 @@ Domain.
   raw `hasIdentity`/`protection` (never `PgpKeyCustody`, which reads unknown
   as no identity): `encrypted` (exactly the handoff's `encryptAndSave`) goes
   through `ClientEncryptedDraftSaver`; `plain` (server custody, or no
-  identity and no protection) posts the send body with no PGP flags through
-  `SendEmailUseCase.savePlainDraft`; `unavailable` (unknown custody,
+  identity and no protection) posts the send body through
+  `SendEmailUseCase.savePlainDraft`, except with Encrypt ticked, which uploads
+  nothing and says why (`encrypt` is the one PGP flag the request carries, so
+  the relay refuses such a draft too); `unavailable` (unknown custody,
   client custody unenrolled or without an address) uploads nothing and hides
   the button. No path falls back from encrypted to plain, and a refused plain
   draft (a 409) is shown, never retried another way. Success sets

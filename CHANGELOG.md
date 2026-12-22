@@ -47,6 +47,13 @@
   your key, cached mail and any message you are writing. It checks again when
   you come back to the app, or when you choose "Check again".
 
+### Fixed
+
+- **Save Draft with Encrypt ticked no longer stores a readable draft.** When
+  the server holds the account's key, the app cannot encrypt a draft to you.
+  It now saves nothing, keeps the message open, and says to set up a key in
+  webmail or turn off Encrypt.
+
 ## 0.6.1 — 2026-11-17
 
 ### Added

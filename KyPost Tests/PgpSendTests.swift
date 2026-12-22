@@ -958,6 +958,32 @@ extension ComposeEncryptedSendTests {
         #expect(!compose.closingNeedsConfirmation)
     }
 
+    /// Encrypt ticked, and the server holds the key: nothing is uploaded, the
+    /// message stays, and turning Encrypt off saves it.
+    @Test func saveDraftWithEncryptOnServerCustodyUploadsNothing() async throws {
+        let stub = ComposeStub()
+        let compose = try makeCompose(stub: stub)
+        await compose.loadPgpIdentityIfNeeded()
+        compose.toInput = "alice@example.com"
+        compose.subject = "Quarterly"
+        compose.encrypt = true
+
+        await compose.saveDraft(fontTraits: noTraits)
+
+        #expect(stub.drafts.value.isEmpty)
+        expectReadable(compose.errorMessage)
+        #expect(!compose.didSaveDraft)
+        #expect(!compose.isSending)
+        #expect(compose.closingNeedsConfirmation)
+        #expect(compose.subject == "Quarterly")
+
+        compose.encrypt = false
+        await compose.saveDraft(fontTraits: noTraits)
+        #expect(stub.drafts.value.count == 1)
+        #expect(compose.didSaveDraft)
+        #expect(compose.errorMessage == nil)
+    }
+
     /// No PGP identity: a draft needs no recipient.
     @Test func saveDraftWithNoIdentityNeedsNoRecipient() async throws {
         let stub = ComposeStub(bootstrap: #"{"hasIdentity":false}"#)

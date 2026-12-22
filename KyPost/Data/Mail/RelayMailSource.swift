@@ -776,13 +776,13 @@ final class RelayMailSource: MailSource {
         }
     }
 
-    /// POST /api/mail/draft with the send body minus every PGP flag. No
+    /// POST /api/mail/draft with the send body and, of the PGP flags, only
+    /// `encrypt`: the relay refuses to store such a draft readable. No
     /// `Idempotency-Key`: each save is one new draft. A 409 is not a send
     /// refusal here, so it skips `conflictError` and fails as it is — never
     /// read as "save it encrypted instead".
     func savePlainDraft(email: OutgoingEmail) async throws {
         var plain = email
-        plain.encrypt = false
         plain.sign = false
         plain.allowPickupFallback = false
         plain.replyToMessageId = nil
