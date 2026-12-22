@@ -396,7 +396,8 @@ final class ComposeViewModel {
 
     /// Save Draft (⌘S): stores the message in Drafts, after which the view
     /// closes. Encrypted for client custody, plain only where the relay
-    /// already reads sends (`draftSaveMode`); never one in place of the other.
+    /// already reads sends (`draftSaveMode`); never one in place of the other,
+    /// and never plain with Encrypt ticked.
     func saveDraft(fontTraits: @escaping RichTextHTML.FontTraits) async {
         guard !isSending, !isSent, !didSend, !didSaveDraft, !sendOutcomeUnknown, !isLocked() else { return }
         noticeMessage = nil
@@ -428,6 +429,10 @@ final class ComposeViewModel {
             } else {
                 outcome = .saveFailed(.notPaired)
             }
+        case .plain where email.encrypt:
+            // Encrypt is ticked, and this device has no key to encrypt with.
+            errorMessage = "This draft can't be saved encrypted until you set up a key in webmail, so nothing was saved to Drafts. Your message is still here. To save it readable, turn off Encrypt."
+            return
         case .plain:
             let result = await sendEmail.savePlainDraft(email)
             outcome = result == .success ? .saved : .saveFailed(result)

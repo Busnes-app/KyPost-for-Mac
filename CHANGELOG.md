@@ -38,6 +38,10 @@
 
 ### Fixed
 
+- **Save Draft with Encrypt ticked no longer stores a readable draft.** When
+  the server holds the account's key, the app cannot encrypt a draft to you.
+  It now saves nothing, keeps the message open, and says to set up a key in
+  webmail or turn off Encrypt.
 - **Your encryption key leaves with your account.** If this device cannot
   erase it when you remove the pairing or pair another account, the app says
   so and pairs no account until a retry has erased it. Before sending an
