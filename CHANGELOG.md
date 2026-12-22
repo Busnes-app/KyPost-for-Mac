@@ -2,6 +2,13 @@
 
 ## Unreleased
 
+### Changed
+
+- **Device enrollment encryption uses Apple's CryptoKit.** X-Wing (ML-KEM-768 with
+  X25519) moved from the bundled Go library to the system's. The format is the same, so
+  enrolled devices stay enrolled. Encrypted mail still uses GopenPGP, because CryptoKit
+  does not read or write OpenPGP.
+
 ### Added
 
 - **Snooze.** Put a message away until later today, tomorrow morning, next

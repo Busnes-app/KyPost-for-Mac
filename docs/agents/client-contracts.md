@@ -421,7 +421,7 @@ Device envelopes (KyPost-Server #199/#201/#210):
   `ServerPgpFixtures` (`device-envelope-hpke.json`, the CFRG entry),
   `HPKEDeviceEnvelopeTests`.
 - **v6 uses X-Wing** (KEM 0x647A, HKDF-SHA256, AES-256-GCM) through
-  ky-primitives v0.11.0; exactly 1120 encapsulation bytes. SAS v2 binds the
+  CryptoKit, in ky-primitives `xwing`'s version 1 framing; exactly 1120 encapsulation bytes. SAS v2 binds the
   domain and all 1216 public-key bytes; legacy SAS v1 is unchanged.
 - **v2 rings** use `active: {v4, v6}`. Both must be present primary members;
   sending stays on v4 until P4's split-delivery path. All members decrypt.

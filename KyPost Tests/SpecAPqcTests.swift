@@ -286,3 +286,52 @@ extension SpecAPqcTests {
         XCTAssertTrue(session.holdsKeyring(identicalTo: data))
     }
 }
+
+/// CryptoKit's X-Wing behind ky-primitives' `xwing` framing. The Go- and browser-sealed vectors above
+/// prove the format; these pin what `XWingCrypto` itself refuses.
+extension SpecAPqcTests {
+    private static let label = Data("kypost-test/1".utf8)
+
+    /// ky-primitives v0.11.0 `xwing/testdata/vectors.json`: its seed and SHA-256 of its public key.
+    func testXWingKeyMatchesTheSuiteVector() throws {
+        let seed = try XCTUnwrap(Data(base64Encoded: "s/mLAxJqQxzOzGKuD2jhAsLY4cx7IbqF2CHY4xdh4Pg="))
+        let digest = SHA256.hash(data: try XWingCrypto.publicKey(seed: seed)).map { String(format: "%02x", $0) }.joined()
+        XCTAssertEqual(digest, "120b60e0ae3c00c1c9def1c61aeb12de710bfa49646ae6f99a7e564b25ace493")
+    }
+
+    func testXWingRefusesMalformedKeys() throws {
+        let seed = try XWingCrypto.generateSeed()
+        let publicKey = try XWingCrypto.publicKey(seed: seed)
+        XCTAssertEqual(seed.count, 32)
+        XCTAssertEqual(publicKey.count, 1216)
+        // Each packed coefficient of ML-KEM's vector must be below q = 3329 (0xd01).
+        for (offset, bytes) in [(0, [0x01, 0x0d]), (1, [0x10, 0xd0]), (1149, [0xff, 0xff, 0xff])] as [(Int, [UInt8])] {
+            var bad = publicKey
+            bad.replaceSubrange(offset..<offset + bytes.count, with: bytes)
+            XCTAssertFalse(XWingCrypto.isValidPublicKey(bad), "\(offset)")
+            XCTAssertThrowsError(try XWingCrypto.seal(publicKey: bad, info: Self.label, plaintext: Data()))
+        }
+        XCTAssertFalse(XWingCrypto.isValidPublicKey(publicKey.dropLast()))
+        XCTAssertFalse(XWingCrypto.isValidPublicKey(publicKey + [0]))
+        XCTAssertThrowsError(try XWingCrypto.publicKey(seed: seed.dropLast()))
+        // A low-order X25519 share cannot be sealed to.
+        XCTAssertThrowsError(try XWingCrypto.seal(publicKey: publicKey.prefix(1184) + Data(count: 32), info: Self.label, plaintext: Data()))
+    }
+
+    func testXWingRefusesOtherFramingAndUnlabelledInfo() throws {
+        let seed = try XWingCrypto.generateSeed()
+        let publicKey = try XWingCrypto.publicKey(seed: seed)
+        let sealed = try XWingCrypto.seal(publicKey: publicKey, info: Self.label, plaintext: Data())
+        XCTAssertEqual(sealed.count, 1 + 1120 + 16)
+        XCTAssertEqual(XWingCrypto.open(seed: seed, info: Self.label, sealed: sealed), Data())
+        XCTAssertNil(XWingCrypto.open(seed: seed, info: Self.label, sealed: Data([2]) + sealed.dropFirst()))
+        for length in [0, 1, 1121, sealed.count - 1] {
+            XCTAssertNil(XWingCrypto.open(seed: seed, info: Self.label, sealed: sealed.prefix(length)))
+        }
+        for info in [Data(), Data([0]) + Self.label] {
+            XCTAssertThrowsError(try XWingCrypto.seal(publicKey: publicKey, info: info, plaintext: Data()))
+            XCTAssertNil(XWingCrypto.open(seed: seed, info: info, sealed: sealed))
+        }
+        XCTAssertNil(XWingCrypto.open(seed: try XWingCrypto.generateSeed(), info: Self.label, sealed: sealed))
+    }
+}

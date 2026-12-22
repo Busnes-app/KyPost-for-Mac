@@ -659,38 +659,3 @@ nonisolated struct GopenPGPCrypto: PgpDecrypting, PgpEncrypting, PgpKeyInspectin
             || text.contains("size limit")
     }
 }
-
-/// Byte-only seam; no gomobile types escape into enrollment or storage.
-nonisolated enum XWingCrypto {
-    static func generateSeed() throws -> Data {
-        var error: NSError?
-        guard let value = PqcGenerateSeed(&error), error == nil else {
-            throw EnrollmentVaultError.unavailable
-        }
-        return value
-    }
-
-    static func publicKey(seed: Data) throws -> Data {
-        var error: NSError?
-        guard let value = PqcPublicKey(seed, &error), error == nil else {
-            throw EnrollmentVaultError.unavailable
-        }
-        return value
-    }
-
-    static func isValidPublicKey(_ key: Data) -> Bool { PqcValidatePublicKey(key) }
-
-    static func seal(publicKey: Data, info: Data, plaintext: Data) throws -> Data {
-        var error: NSError?
-        guard let value = PqcSeal(publicKey, info, plaintext, &error), error == nil else {
-            throw EnrollmentVaultError.unavailable
-        }
-        return value
-    }
-
-    static func open(seed: Data, info: Data, sealed: Data) -> Data? {
-        var error: NSError?
-        let value = PqcOpen(seed, info, sealed, &error)
-        return error == nil ? value : nil
-    }
-}

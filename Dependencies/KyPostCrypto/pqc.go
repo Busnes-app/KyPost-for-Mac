@@ -1,5 +1,5 @@
-// Package pqc is the gomobile boundary for KyPost's X-Wing enrollment and
-// packet-level checks absent from the upstream GopenPGP mobile API.
+// Package pqc is the gomobile boundary for KyPost's packet-level checks
+// absent from the upstream GopenPGP mobile API.
 package pqc
 
 import (
@@ -11,56 +11,8 @@ import (
 	"strings"
 	"time"
 
-	"github.com/Busnes-app/ky-primitives/xwing"
 	"github.com/ProtonMail/gopenpgp/v3/crypto"
 )
-
-// GenerateSeed returns a fresh X-Wing seed. The caller must protect it with
-// ThisDeviceOnly user-presence Keychain access and wipe its byte buffer.
-func GenerateSeed() ([]byte, error) {
-	key, err := xwing.Generate()
-	if err != nil {
-		return nil, err
-	}
-	return key.Seed(), nil
-}
-
-func PublicKey(seed []byte) ([]byte, error) {
-	seed = bytes.Clone(seed)
-	defer clear(seed)
-	key, err := xwing.FromSeed(seed)
-	if err != nil {
-		return nil, err
-	}
-	return key.Public().Bytes(), nil
-}
-
-func ValidatePublicKey(raw []byte) bool {
-	_, err := xwing.ParsePublicKey(raw)
-	return err == nil
-}
-
-// Seal returns the library framing 0x01 || enc(1120) || ct. info is the
-// caller's domain-separated transcript; enrollment uses empty AEAD aad.
-func Seal(publicKey, info, plaintext []byte) ([]byte, error) {
-	plaintext = bytes.Clone(plaintext)
-	defer clear(plaintext)
-	key, err := xwing.ParsePublicKey(publicKey)
-	if err != nil {
-		return nil, err
-	}
-	return xwing.Seal(key, info, nil, plaintext)
-}
-
-func Open(seed, info, sealed []byte) ([]byte, error) {
-	seed = bytes.Clone(seed)
-	defer clear(seed)
-	key, err := xwing.FromSeed(seed)
-	if err != nil {
-		return nil, err
-	}
-	return xwing.Open(key, info, nil, sealed)
-}
 
 // UserIDAddressesJSON verifies each identity's own self-certification. v6
 // direct-key validity alone does not certify an appended User ID.
