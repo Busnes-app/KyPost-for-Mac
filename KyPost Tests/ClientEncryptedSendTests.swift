@@ -119,6 +119,25 @@ private func makeSender(
         #expect(transport.sent == nil)
     }
 
+    /// The account's key can change while the prompt is up: the answer from
+    /// before it is not good enough.
+    @Test(arguments: [("NEW-FINGERPRINT", .keyNotTheAccounts), (nil, .accountKeyUnconfirmed)] as [(String?, ClientSendOutcome)])
+    func aKeyChangedDuringThePromptSendsNothing(after: String?, expected: ClientSendOutcome) async {
+        let account = Box<String?>("OWN-FINGERPRINT")
+        let transport = RecordingTransport()
+        let crypto = RecordingCrypto()
+        let sender = ClientEncryptedSender(
+            opener: ChangingOpener { account.value = after },
+            resolver: StubResolver(result: .success([usable("a@b.com")])),
+            transport: transport, crypto: crypto, pins: { .none },
+            accountAddress: "me@example.com", accountFingerprint: { account.value },
+            session: EnrollmentSession()
+        )
+        #expect(await sender.send(draft: ClientSendDraft(to: "a@b.com")) == expected)
+        #expect(crypto.encryptCalls.isEmpty)
+        #expect(transport.sent == nil)
+    }
+
     /// Unknown is not a match, and is refused before the unlock prompt: the
     /// opener would answer `.cancelled` if it were ever reached.
     @Test(arguments: [nil, ""] as [String?])

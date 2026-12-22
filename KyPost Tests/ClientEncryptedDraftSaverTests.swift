@@ -294,6 +294,22 @@ private func outerHeaders(_ message: String) -> [String] {
         #expect(transport.saved.isEmpty)
     }
 
+    /// The account's key can change while the prompt is up: the answer from
+    /// before it is not good enough.
+    @Test(arguments: [("NEW-FINGERPRINT", .keyNotTheAccounts), (nil, .accountKeyUnconfirmed)] as [(String?, DraftSaveOutcome)])
+    func aKeyChangedDuringThePromptSavesNothing(after: String?, expected: DraftSaveOutcome) async {
+        let account = Box<String?>("OWN-FINGERPRINT")
+        let transport = RecordingDraftTransport()
+        let crypto = RecordingDraftCrypto()
+        let saver = ClientEncryptedDraftSaver(
+            opener: KeyChangingOpener { account.value = after }, transport: transport, crypto: crypto,
+            accountAddress: "me@example.com", accountFingerprint: { account.value }, session: EnrollmentSession()
+        )
+        #expect(await saver.save(draft: fullDraft) == expected)
+        #expect(crypto.calls.isEmpty)
+        #expect(transport.saved.isEmpty)
+    }
+
     /// Unknown is not a match, and is refused without raising the prompt.
     @Test(arguments: [nil, ""] as [String?])
     func anUnknownAccountKeySavesNothing(fingerprint: String?) async {
@@ -320,6 +336,15 @@ private struct LockingOpener: VaultOpening {
     let session: EnrollmentSession
     func open() async -> VaultOpenOutcome {
         session.clear()
+        return .opened(privateKey: Data("PRIVATE".utf8))
+    }
+}
+
+/// The server's key for the account changes while the prompt is up.
+private struct KeyChangingOpener: VaultOpening {
+    let change: @Sendable () -> Void
+    func open() async -> VaultOpenOutcome {
+        change()
         return .opened(privateKey: Data("PRIVATE".utf8))
     }
 }

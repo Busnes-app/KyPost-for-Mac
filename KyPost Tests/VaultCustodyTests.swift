@@ -28,9 +28,11 @@ nonisolated final class FakeKeySealing: VaultKeySealing, LegacyVaultKey, @unchec
     var failOpens = false
     /// As a legacy key: whether it still exists.
     private(set) var exists = true
+    var failDeletes = false
 
     func delete() throws {
         lock.lock(); defer { lock.unlock() }
+        if failDeletes { throw EnrollmentVaultError.keychain(errSecIO) }
         exists = false
     }
 
@@ -132,6 +134,51 @@ func testVault(
         store.failReads = true
         #expect(vault.mayHoldRecord)
         #expect(vault.destroyReportingFailures().contains("envelopeSurvived"))
+    }
+
+    /// The mark is down before the first deletion, so a crash at any point
+    /// of `destroy` counts as unfinished, and goes only once all is gone.
+    @Test func destroyingIsMarkedUntilEverythingIsGone() throws {
+        let store = MemoryItemStore()
+        let vault = testVault(store)
+        try vault.store(ring)
+        let heldAtEachRemoval = Box<[Bool]>([])
+        store.beforeRemove = { _ in
+            let marked = store.keys.contains("enrollment.eraseUnfinished")
+            heldAtEachRemoval.mutate { $0.append(marked) }
+        }
+        #expect(vault.destroyReportingFailures().isEmpty)
+        #expect(!heldAtEachRemoval.value.isEmpty)
+        #expect(heldAtEachRemoval.value.allSatisfy { $0 })
+        #expect(!vault.mayHoldKey)
+
+        store.beforeRemove = nil
+        store.failRemovesOf = ["enrollment.deviceKey"]
+        #expect(vault.destroyReportingFailures() == ["deleteDeviceKey"])
+        #expect(!vault.mayHoldRecord)
+        #expect(testVault(store).mayHoldKey, "a relaunched app knows it too")
+        store.failRemovesOf = []
+        #expect(vault.destroyReportingFailures().isEmpty)
+        #expect(!testVault(store).mayHoldKey)
+    }
+
+    /// Migrating the two-item layout writes a new record, but not back into
+    /// a vault that was destroyed after it was read.
+    @Test func aMigrationDoesNotUndoADestroy() throws {
+        let store = MemoryItemStore()
+        let vault = testVault(store)
+        try store.setData(Data("KEY".utf8), forKey: "enrollment.sealedEnvelope")
+        try store.setData(Data("AB".utf8), forKey: "enrollment.identityFingerprint")
+        let reads = Box(0)
+        store.beforeRead = { key in
+            guard key == "enrollment.vaultRecord" else { return }
+            reads.mutate { $0 += 1 }
+            // The read that decides whether to write, after the prompt.
+            if reads.value == 2 { vault.destroy() }
+        }
+        _ = try vault.openRecord()
+        #expect(reads.value >= 2)
+        #expect(!vault.isEnrolled)
     }
 
     @Test func openingIsThePresenceCheckedStep() throws {

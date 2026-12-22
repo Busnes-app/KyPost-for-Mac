@@ -266,7 +266,7 @@ nonisolated struct ClientEncryptedSender: Sendable {
 
         // The key held here must be the account's before it signs anything.
         // Asked before the prompt, which a refusal would make pointless.
-        guard let expected = await accountFingerprint(), !expected.isEmpty else {
+        guard var expected = await accountFingerprint(), !expected.isEmpty else {
             return .accountKeyUnconfirmed
         }
 
@@ -281,6 +281,11 @@ nonisolated struct ClientEncryptedSender: Sendable {
             case .noSecureLockScreen: return .noSecureLockScreen
             case .failed(let message): return .unsealFailed(message)
             }
+            // Again: the account's key can change while the prompt is up.
+            guard let current = await accountFingerprint(), !current.isEmpty else {
+                return .accountKeyUnconfirmed
+            }
+            expected = current
         }
 
         // The pins again, after the last await before encrypting: one revoked

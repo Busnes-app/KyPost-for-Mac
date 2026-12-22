@@ -321,7 +321,9 @@ nonisolated final class EnrollmentVault: @unchecked Sendable {
     private let legacyKey: any LegacyVaultKey
     /// The authenticated context reused across opens until the app locks.
     let presence: PresenceContext
-    private let lock = NSLock()
+    /// Recursive: `withoutErasure` holds it around `store`.
+    private let lock = NSRecursiveLock()
+    private var erasures = 0
 
     /// The legacy Security-framework key's tag. Separate from the pairing
     /// store's service so a device unpair does not silently take the
@@ -365,6 +367,9 @@ nonisolated final class EnrollmentVault: @unchecked Sendable {
         /// A direct acknowledgement that failed transiently:
         /// `"<attempts>:<revision>"`.
         static let reportPending = "enrollment.reportPendingAttempts"
+        /// Set before `destroy` deletes anything, removed once everything is
+        /// gone. Left behind, it says a key may still be here.
+        static let eraseUnfinished = "enrollment.eraseUnfinished"
     }
 
     // MARK: - Device key
@@ -424,12 +429,35 @@ nonisolated final class EnrollmentVault: @unchecked Sendable {
     }
 
     /// True unless the Keychain shows that no record is left: a read that
-    /// fails counts as one. For "is the last account's key gone?", where
-    /// `isEnrolled` would answer an unreadable Keychain with "nothing here".
-    var mayHoldRecord: Bool {
-        [Key.record, Key.envelope].contains { key in
+    /// fails counts as one.
+    var mayHoldRecord: Bool { mayHold(Key.record, Key.envelope) }
+
+    /// "Is the last account's key still here?" — a record, or a `destroy`
+    /// that did not finish, in this run or an earlier one. `isEnrolled` would
+    /// answer an unreadable Keychain with "nothing here".
+    var mayHoldKey: Bool { mayHoldRecord || mayHold(Key.eraseUnfinished) }
+
+    private func mayHold(_ keys: String...) -> Bool {
+        keys.contains { key in
             do { return try keychain.data(forKey: key) != nil } catch { return true }
         }
+    }
+
+    /// How many times `destroy` ran. Read when an enrollment starts, passed
+    /// to `withoutErasure(since:)` when it writes.
+    var erasureCount: Int {
+        lock.lock()
+        defer { lock.unlock() }
+        return erasures
+    }
+
+    /// Runs `body` only if nothing was destroyed since `count` was read, and
+    /// keeps `destroy` waiting until it returns. Never prompt inside `body`.
+    func withoutErasure<T>(since count: Int, _ body: () throws -> T) throws -> T? {
+        lock.lock()
+        defer { lock.unlock() }
+        guard erasures == count else { return nil }
+        return try body()
     }
 
     /// Seals the record to the device key and replaces the stored one,
@@ -604,8 +632,10 @@ nonisolated final class EnrollmentVault: @unchecked Sendable {
         defer { lock.unlock() }
         if let current = try keychain.data(forKey: Key.record) {
             guard current == raw else { return false }
-        } else if raw != nil {
-            return false
+        } else {
+            // The two-item layout must still be there too: without it the
+            // vault was destroyed meanwhile, and writing would undo that.
+            guard raw == nil, try keychain.data(forKey: Key.envelope) != nil else { return false }
         }
         try keychain.setData(sealedRecord, forKey: Key.record)
         retireTwoItemLayoutLocked()
@@ -768,7 +798,13 @@ nonisolated final class EnrollmentVault: @unchecked Sendable {
         presence.invalidate()
         lock.lock()
         defer { lock.unlock() }
+        erasures += 1
         var failures: [String] = []
+        // Before the first deletion, so a crash or a failure from here on is
+        // still known after an unpair and a relaunch (`mayHoldKey`).
+        // ponytail: if this write *and* a deletion fail, only this run's
+        // failures say so; a second store for the marker would close it.
+        let marked = (try? keychain.setData(Data([1]), forKey: Key.eraseUnfinished)) != nil
         do { try keychain.remove(Key.record) } catch { failures.append("deleteRecord") }
         do { try keychain.remove(Key.envelope) } catch { failures.append("deleteEnvelope") }
         do { try keychain.remove(Key.fingerprint) } catch { failures.append("deleteFingerprint") }
@@ -781,6 +817,8 @@ nonisolated final class EnrollmentVault: @unchecked Sendable {
         do { try xwingKeys?.delete() } catch { failures.append("deleteXWingKey") }
         do { try legacyKey.delete() } catch { failures.append("deleteLegacyDeviceKey") }
         if mayHoldRecord { failures.append("envelopeSurvived") }
+        guard failures.isEmpty else { return marked ? failures : failures + ["markUnfinished"] }
+        do { try keychain.remove(Key.eraseUnfinished) } catch { failures.append("clearUnfinishedMark") }
         return failures
     }
 }

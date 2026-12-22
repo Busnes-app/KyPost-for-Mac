@@ -75,10 +75,10 @@ final class DeviceRegistrationService {
     /// Returns false when a step failed: the new pairing is then not stored.
     var onAccountReplaced: (@MainActor () async -> Bool)?
 
-    /// Whether an account that was unpaired left its encryption key here. The
-    /// unpair already dropped its pairing, so this is the only sign that
-    /// `onAccountReplaced` has to run again before anyone is paired. Wired by
-    /// SingletonGraph to the vault.
+    /// Whether an account that was unpaired may have left its encryption key
+    /// here, any part of it. The unpair already dropped its pairing, so this
+    /// is the only sign that `onAccountReplaced` has to run again before
+    /// anyone is paired. Wired by SingletonGraph to the vault.
     var previousKeyRemains: () -> Bool = { false }
 
     /// One registration per (kind, pairing token, device token). A pairing
@@ -548,8 +548,10 @@ final class DeviceRegistrationService {
         // Stored only once the previous account is gone: a pairing saved
         // over an incomplete teardown would list what was left under the
         // new account. The previous pairing stays, so a retry runs the
-        // teardown again.
-        if replacesAccount, let onAccountReplaced, !(await onAccountReplaced()) {
+        // teardown again. The key is asked for once more after it: the old
+        // account's pairing is readable until this one is stored, so an
+        // enrollment could begin and finish while the teardown ran.
+        if replacesAccount, let onAccountReplaced, !(await onAccountReplaced()) || previousKeyRemains() {
             return .failure(String(localized: "Registered, but this device could not erase the previous account's data, so the new pairing was not saved. Try again."))
         }
         if let cancelled = cancellation(of: attempt) { return cancelled }

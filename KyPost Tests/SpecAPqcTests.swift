@@ -251,7 +251,7 @@ extension SpecAPqcTests {
         try vault.store(previous)
         let before = try store.data(forKey: "enrollment.vaultRecord")
         let v = try vector()
-        let sealer = VaultSealer(vault: vault, deviceId: "test-device", inspector: GopenPGPCrypto(), session: EnrollmentSession())
+        let sealer = VaultSealer(vault: vault, deviceId: "test-device", inspector: GopenPGPCrypto(), session: EnrollmentSession(), pairingIsCurrent: { true })
         do {
             _ = try await sealer.openAndStore(envelopeJSON: serialized(try XCTUnwrap(v["envelope"])),
                 identityFingerprint: try XCTUnwrap(v["fingerprint"] as? String),
@@ -273,7 +273,7 @@ extension SpecAPqcTests {
         let store = MemoryItemStore()
         let vault = EnrollmentVault(keychain: store, keyMinting: SoftwareKeyMinting(), xwingKeys: keys, presence: PresenceContext())
         let session = EnrollmentSession()
-        let sealer = VaultSealer(vault: vault, deviceId: "device", inspector: crypto, session: session)
+        let sealer = VaultSealer(vault: vault, deviceId: "device", inspector: crypto, session: session, pairingIsCurrent: { true })
         let info = try deviceEnvelopeAAD(version: 6, deviceId: "device", pgpFingerprint: v6)
         let sealed = try XWingCrypto.seal(publicKey: keys.publicKey(), info: info, plaintext: data)
         let json = try serialized(["v": 6, "alg": "HPKE-Base-XWing-SHA256-A256GCM",

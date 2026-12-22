@@ -163,6 +163,7 @@ private final class FakeSealer: EnrollmentSealer, @unchecked Sendable {
     var publicKey = Data([0x04] + Array(repeating: UInt8(9), count: 64))
     var publicKeyError: Error?
     var storeError: Error?
+    var onStore: () -> Void = {}
     var report: EnrollmentReport = .legacy
     private(set) var stored: (json: String, fingerprint: String, delivery: DeliveryMetadata?)?
 
@@ -176,6 +177,7 @@ private final class FakeSealer: EnrollmentSealer, @unchecked Sendable {
         identityFingerprint: String,
         delivery: DeliveryMetadata?
     ) async throws -> EnrollmentReport {
+        onStore()
         if let storeError { throw storeError }
         stored = (envelopeJSON, identityFingerprint, delivery)
         return report
@@ -187,6 +189,7 @@ private final class FakeSealer: EnrollmentSealer, @unchecked Sendable {
         transport: FakeTransport = FakeTransport(),
         sealer: FakeSealer = FakeSealer(),
         hostileLocation: Bool = false,
+        hostileLocationEnabled: (@Sendable () -> Bool)? = nil,
         hasCredential: Bool = true,
         clock: Box<Date> = Box(Date(timeIntervalSince1970: 0)),
         transcript: Box<[EnrollmentState]> = Box([]),
@@ -197,7 +200,7 @@ private final class FakeSealer: EnrollmentSealer, @unchecked Sendable {
             transport: transport,
             sealer: sealer,
             deviceId: "dev-1",
-            hostileLocationEnabled: { hostileLocation },
+            hostileLocationEnabled: hostileLocationEnabled ?? { hostileLocation },
             hasDeviceCredential: { hasCredential },
             now: { clock.value },
             // Advancing the clock in place of sleeping keeps the poll window
@@ -237,6 +240,23 @@ private final class FakeSealer: EnrollmentSealer, @unchecked Sendable {
         let sealer = FakeSealer()
         sealer.storeError = EnrollmentSealerError.keyringRejected
         #expect(await ceremony(transport: transport, sealer: sealer).run() == .keyringRejected)
+        #expect(transport.reported == nil)
+    }
+
+    /// The account was left while its enrollment ran: nothing to acknowledge.
+    /// Hostile Location Protection erases the vault as well, and is named.
+    @Test(arguments: [false, true])
+    func anEnrollmentWhoseAccountWasLeftSaysSo(hostileLocation: Bool) async {
+        let transport = FakeTransport()
+        transport.envelopeResults = [.sealed("{}", delivery: delivery)]
+        let sealer = FakeSealer()
+        let hostile = Box(false)
+        sealer.storeError = EnrollmentSealerError.pairingEnded
+        sealer.onStore = { hostile.value = hostileLocation }
+        let outcome = await ceremony(
+            transport: transport, sealer: sealer, hostileLocationEnabled: { hostile.value }
+        ).run()
+        #expect(outcome == (hostileLocation ? .hostileLocationEnabled : .failed(pairingEndedMessage)))
         #expect(transport.reported == nil)
     }
 

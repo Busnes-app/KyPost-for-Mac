@@ -7,6 +7,7 @@
 //
 
 import Foundation
+import LocalAuthentication
 import Observation
 import SwiftData
 import Testing
@@ -364,6 +365,124 @@ import Testing
         #expect(!graph.enrollmentVault.mayHoldRecord)
     }
 
+    /// Which of the vault's keys refuses to go.
+    enum StuckKey: CaseIterable { case device, xwing, legacy }
+
+    /// A key that would not go is remembered even though the record went, the
+    /// pairing is gone and the app was relaunched.
+    @Test(arguments: StuckKey.allCases)
+    func aStuckKeyIsRememberedAcrossAnUnpairAndARelaunch(stuck: StuckKey) async throws {
+        let items = MemoryItemStore()
+        let xwing = StuckXWingKeys()
+        let legacy = FakeKeySealing()
+        func launch() throws -> SingletonGraph {
+            let graph = try makeGraph()
+            graph.enrollmentVault = EnrollmentVault(
+                keychain: items, sealing: FakeKeySealing(), legacyKey: legacy,
+                xwingKeys: xwing, presence: PresenceContext()
+            )
+            return graph
+        }
+        func setStuck(_ isStuck: Bool) {
+            switch stuck {
+            case .device: items.failRemovesOf = isStuck ? ["enrollment.deviceKey"] : []
+            case .xwing: xwing.isStuck = isStuck
+            case .legacy: legacy.failDeletes = isStuck
+            }
+        }
+        let graph = try launch()
+        try graph.securePairingStore.savePairing(Pairing(
+            sub: "u1", deviceSecret: "", srv: server, registrationUrl: nil,
+            pairingToken: "pt", lastDeviceId: nil, pairedAt: Date()
+        ))
+        try graph.enrollmentVault.store(
+            privateKey: Data("-----BEGIN PGP PRIVATE KEY BLOCK-----".utf8),
+            identityFingerprint: "AABBCCDDEEFF00112233445566778899AABBCCDD"
+        )
+        setStuck(true)
+        let viewModel = makeViewModel(graph)
+        await viewModel.unpair()
+        #expect(!graph.enrollmentVault.isEnrolled, "the record itself went")
+        #expect(viewModel.statusMessage?.contains("encryption key could not be erased") == true)
+
+        let relaunched = try launch()
+        guard case .failure = await pairAnotherAccount(relaunched) else {
+            Issue.record("Expected a refusal")
+            return
+        }
+        #expect(try relaunched.securePairingStore.loadPairing() == nil)
+
+        setStuck(false)
+        guard case .success = await pairAnotherAccount(relaunched) else {
+            Issue.record("Expected the retry to pair")
+            return
+        }
+        #expect(try relaunched.securePairingStore.loadPairing()?.sub == "u2")
+        #expect(!relaunched.enrollmentVault.mayHoldKey)
+    }
+
+    /// While an account is being replaced its pairing is still readable, so an
+    /// enrollment can begin and finish behind the teardown. The key it stored
+    /// stops the new pairing until the retry has erased it.
+    @Test func aKeyStoredBehindTheTeardownStopsTheNewPairing() async throws {
+        let graph = try makeGraph()
+        useFakeDeviceKey(graph)
+        try graph.securePairingStore.savePairing(Pairing(
+            sub: "u1", deviceSecret: "s1", srv: server, registrationUrl: nil,
+            pairingToken: "pt", lastDeviceId: "dev-1", pairedAt: Date()
+        ))
+        let service = graph.deviceRegistrationService
+        let teardown = try #require(service.onAccountReplaced)
+        let vault = graph.enrollmentVault
+        service.onAccountReplaced = {
+            let erased = await teardown()
+            try? vault.store(
+                privateKey: Data("-----BEGIN PGP PRIVATE KEY BLOCK-----".utf8),
+                identityFingerprint: "AABBCCDDEEFF00112233445566778899AABBCCDD"
+            )
+            return erased
+        }
+        guard case .failure = await pairAnotherAccount(graph) else {
+            Issue.record("Expected a refusal")
+            return
+        }
+        #expect(try graph.securePairingStore.loadPairing()?.sub == "u1")
+
+        service.onAccountReplaced = teardown
+        guard case .success = await pairAnotherAccount(graph) else {
+            Issue.record("Expected the retry to pair")
+            return
+        }
+        #expect(!vault.isEnrolled)
+    }
+
+    /// The sealer the graph hands an enrollment writes only while the account
+    /// it began under is the stored one.
+    @Test func anEnrollmentWritesOnlyForTheAccountItBeganUnder() async throws {
+        let graph = try makeGraph()
+        let items = MemoryItemStore()
+        graph.enrollmentVault = EnrollmentVault(
+            keychain: items, sealing: FakeKeySealing(), legacyKey: FakeKeySealing(),
+            keyMinting: SoftwareKeyMinting(), presence: PresenceContext()
+        )
+        _ = try DeviceKeyStore(keychain: items, minting: SoftwareKeyMinting()).loadOrCreate()
+        func pairing(_ sub: String, token: String = "pt") -> Pairing {
+            Pairing(sub: sub, deviceSecret: "s", srv: server, registrationUrl: nil,
+                    pairingToken: token, lastDeviceId: "dev-1", pairedAt: Date())
+        }
+        try graph.securePairingStore.savePairing(pairing("u1"))
+        let sealer = graph.makeVaultSealer(for: pairing("u1"), deviceId: "dev-1")
+        #expect(throws: Never.self) { try sealer.deviceRawPublicKey() }
+        // The foreground re-registration of the same account is not a change.
+        try graph.securePairingStore.savePairing(pairing("u1", token: "pt-2"))
+        #expect(throws: Never.self) { try sealer.deviceRawPublicKey() }
+
+        try graph.securePairingStore.savePairing(pairing("u2"))
+        #expect(throws: EnrollmentSealerError.pairingEnded) { try sealer.deviceRawPublicKey() }
+        try graph.securePairingStore.clear()
+        #expect(throws: EnrollmentSealerError.pairingEnded) { try sealer.deviceRawPublicKey() }
+    }
+
     /// What the graph hands compose asks the server for the account's key,
     /// with this pairing's credentials, and refuses any other held key.
     @Test(arguments: [true, false])
@@ -397,7 +516,8 @@ import Testing
         let outcome = await saver.save(draft: ClientSendDraft(to: "a@example.com", subject: "Hi", body: "Text"))
 
         #expect(outcome == (isTheAccounts ? .saved : .keyNotTheAccounts))
-        #expect(asked.value == ["dev-1"])
+        // Before the prompt, and again after it.
+        #expect(asked.value == ["dev-1", "dev-1"])
     }
 
     private func seedMail(_ graph: SingletonGraph) async throws {
@@ -413,5 +533,15 @@ import Testing
         try await graph.emailDAO.updateBody(folder: "INBOX", serverId: "w1", body: "cached", bodyMode: "plain")
         graph.mailCursorStore.saveCursor(pairingId: "u1", folder: "INBOX", cursor: "12")
         #expect(try await graph.emailDAO.getFolder(folder: "INBOX").count == 2)
+    }
+}
+
+/// An X-Wing key store whose key refuses to be deleted.
+private nonisolated final class StuckXWingKeys: XWingKeyStoring, @unchecked Sendable {
+    var isStuck = false
+    func publicKey() throws -> Data { Data() }
+    func withSeed<T>(context: LAContext, _ body: (Data) throws -> T) throws -> T { try body(Data()) }
+    func delete() throws {
+        if isStuck { throw EnrollmentVaultError.keychain(errSecIO) }
     }
 }

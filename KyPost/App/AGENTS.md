@@ -96,8 +96,9 @@ pairing (the previous one stays, so a retry re-runs the teardown). An
 encryption key the vault cannot erase (`destroyReportingFailures`) is a failed
 step. An unpair has already dropped the pairing by then, so the next pairing
 asks `DeviceRegistrationService.previousKeyRemains`
-(`EnrollmentVault.mayHoldRecord`; an unreadable Keychain counts as yes) and
-runs the teardown first.
+(`EnrollmentVault.mayHoldKey`: a record, or a `destroy` that did not finish;
+an unreadable Keychain counts as yes) and runs the teardown first. It is asked
+again after the teardown, because an enrollment can begin and finish behind it.
 
 **The pairing being left is retired, not just outlived.** A replacement keeps
 the old pairing readable until the new one is saved, so each teardown step

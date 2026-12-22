@@ -50,7 +50,8 @@ Each rule below is a defect someone already found once.
 - **The held key must be the account's before it signs a send or a draft.**
   `accountFingerprint` (fresh bootstrap with this pairing's credentials,
   fingerprint computed from its `publicKey`; the same function enrollment uses)
-  is asked before the unlock prompt and compared with
+  is asked before the unlock prompt, asked again after it (the key can change
+  while the prompt is up), and the last answer is compared with
   `ownFingerprint(signingKey)`. No answer is `accountKeyUnconfirmed`, another
   key is `keyNotTheAccounts`; both upload nothing. It only ever refuses: what
   is encrypted to stays the local key. Never compare against
@@ -515,6 +516,18 @@ Device envelopes (KyPost-Server #199/#201/#210):
   key; failure never falls back to an ordinary Keychain or software seed.
 - **Order: validate → store durably → hold → acknowledge.** No session install
   and no acknowledgement for material not on disk.
+- **An enrollment writes only for the account it began under.** Creating the
+  device key, storing the record and holding the session go through
+  `VaultSealer.whileStillPaired`: `EnrollmentVault.withoutErasure` makes it and
+  `destroy` take turns, and nothing is written once a `destroy` ran since the
+  enrollment began (`erasureCount`) or the stored pairing's `sub` or server
+  differs. The record is also not stored when the app locked since the envelope
+  was opened (`EnrollmentSession.epoch`). Never prompt inside it.
+- **An unfinished erase is remembered.** `destroy` sets
+  `enrollment.eraseUnfinished` before its first deletion and removes it only
+  after every one succeeded, so a failed deletion or a crash still counts after
+  an unpair and a relaunch (`mayHoldKey`), and no account is paired until a
+  retry finished. A new Keychain item or key of the vault is deleted there.
 - **Acknowledge with metadata.** A keyring is confirmed as
   `{encryptionEnrolled, envelopeVersion, materialGeneration, fingerprint}`
   with the delivered version (5, or 3 from a record stored before v3 was

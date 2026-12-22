@@ -607,6 +607,11 @@ nonisolated final class MemoryItemStore: SecureItemStoring, @unchecked Sendable 
     var failWrites = false
     var failReads = false
     var failRemoves = false
+    /// Only these refuse to go; `failRemoves` is every item.
+    var failRemovesOf: Set<String> = []
+    /// Called before a read or a removal answers, with the item's name.
+    var beforeRead: ((String) -> Void)?
+    var beforeRemove: ((String) -> Void)?
 
     func setData(_ data: Data, forKey key: String) throws {
         lock.lock(); defer { lock.unlock() }
@@ -615,14 +620,16 @@ nonisolated final class MemoryItemStore: SecureItemStoring, @unchecked Sendable 
     }
 
     func data(forKey key: String) throws -> Data? {
+        beforeRead?(key)
         lock.lock(); defer { lock.unlock() }
         if failReads { throw KeychainStorage.KeychainError(status: errSecInteractionNotAllowed) }
         return items[key]
     }
 
     func remove(_ key: String) throws {
+        beforeRemove?(key)
         lock.lock(); defer { lock.unlock() }
-        if failRemoves { throw KeychainStorage.KeychainError(status: errSecIO) }
+        if failRemoves || failRemovesOf.contains(key) { throw KeychainStorage.KeychainError(status: errSecIO) }
         items[key] = nil
     }
 
@@ -754,7 +761,7 @@ nonisolated final class MemoryItemStore: SecureItemStoring, @unchecked Sendable 
 @Suite(.serialized) struct VaultSealerImportTests {
     private func sealer(_ store: MemoryItemStore, session: EnrollmentSession) -> (VaultSealer, EnrollmentVault) {
         let vault = testVault(store)
-        return (VaultSealer(vault: vault, deviceId: "dev", inspector: crypto, session: session), vault)
+        return (VaultSealer(vault: vault, deviceId: "dev", inspector: crypto, session: session, pairingIsCurrent: { true }), vault)
     }
 
     /// Validate, store durably, then hold — and report only after.
@@ -763,7 +770,8 @@ nonisolated final class MemoryItemStore: SecureItemStoring, @unchecked Sendable 
         let (sealer, vault) = sealer(MemoryItemStore(), session: session)
         let report = try sealer.importOpened(
             version: 3, plaintext: V3Fixtures.ringBytes,
-            identityFingerprint: V3Fixtures.active, delivery: V3Fixtures.delivery
+            identityFingerprint: V3Fixtures.active, delivery: V3Fixtures.delivery,
+            epoch: session.epoch
         )
         #expect(report == .keyring(materialGeneration: 2, fingerprint: V3Fixtures.active, envelopeVersion: 3))
         #expect(try vault.openRecord()?.kind == .keyring)
@@ -782,7 +790,8 @@ nonisolated final class MemoryItemStore: SecureItemStoring, @unchecked Sendable 
         #expect(throws: (any Error).self) {
             try sealer.importOpened(
                 version: 3, plaintext: V3Fixtures.ringBytes,
-                identityFingerprint: V3Fixtures.active, delivery: V3Fixtures.delivery
+                identityFingerprint: V3Fixtures.active, delivery: V3Fixtures.delivery,
+                epoch: session.epoch
             )
         }
         #expect(try vault.openRecord()?.kind == .legacyArmor)
@@ -799,7 +808,8 @@ nonisolated final class MemoryItemStore: SecureItemStoring, @unchecked Sendable 
         #expect(throws: EnrollmentSealerError.keyringRejected) {
             try sealer.importOpened(
                 version: 3, plaintext: V3Fixtures.ringBytes,
-                identityFingerprint: V3Fixtures.active, delivery: delivery
+                identityFingerprint: V3Fixtures.active, delivery: delivery,
+                epoch: session.epoch
             )
         }
         #expect(store.keys.isEmpty)

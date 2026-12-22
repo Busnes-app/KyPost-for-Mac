@@ -177,7 +177,7 @@ final class SingletonGraph {
                 serverUrl: pairing.srv,
                 auth: auth
             ),
-            sealer: VaultSealer(vault: vault, deviceId: deviceId, inspector: pgpCrypto),
+            sealer: makeVaultSealer(for: pairing, deviceId: deviceId),
             deviceId: deviceId,
             hostileLocationEnabled: { hostileStore.enabled },
             hasDeviceCredential: { vault.hasDeviceCredential },
@@ -185,6 +185,16 @@ final class SingletonGraph {
             reportSettled: { vault.clearReportPending() },
             onState: onState
         )
+    }
+
+    /// Stores for `pairing`'s account only while that is the account stored.
+    func makeVaultSealer(for pairing: Pairing, deviceId: String) -> VaultSealer {
+        let pairingStore = securePairingStore
+        return VaultSealer(vault: enrollmentVault, deviceId: deviceId, inspector: pgpCrypto) {
+            // Without the device secret, which a lock withholds.
+            guard let stored = try? pairingStore.loadAccount() else { return false }
+            return stored.sub == pairing.sub && stored.srv == pairing.srv
+        }
     }
 
     /// Restates enrollment to the server when an acknowledgement did not land
@@ -357,7 +367,7 @@ final class SingletonGraph {
             self?.contactSyncRepository.recordAccountIfUnknown()
             return await self?.makeAccountTeardown().run() ?? false
         }
-        service.previousKeyRemains = { [weak self] in self?.enrollmentVault.mayHoldRecord ?? true }
+        service.previousKeyRemains = { [weak self] in self?.enrollmentVault.mayHoldKey ?? true }
         return service
     }()
 
