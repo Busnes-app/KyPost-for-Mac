@@ -748,9 +748,9 @@ private func makeOutgoing(
         return await SendEmailUseCase(repository: repository).savePlainDraft(email)
     }
 
-    /// Even an email carrying every PGP flag goes out without them: a plain
-    /// draft must not look like an encryption request the relay could act on.
-    @Test func oneDraftPostWithTheSendFieldsAndNoPgpFlags() async throws {
+    /// Of the PGP flags only `encrypt` goes along, so the relay can refuse to
+    /// store such a draft readable; it cannot act on the others here.
+    @Test func oneDraftPostWithTheSendFieldsAndOnlyTheEncryptFlag() async throws {
         var email = makeOutgoing()
         email.encrypt = true
         email.sign = true
@@ -768,11 +768,9 @@ private func makeOutgoing(
         #expect(request.value(forHTTPHeaderField: "Idempotency-Key") == nil)
         let body = try #require(request.httpBody)
         let object = try #require(try JSONSerialization.jsonObject(with: body) as? [String: Any])
-        let allowed: Set<String> = ["to", "cc", "bcc", "subject", "body", "mode", "attachments"]
+        let allowed: Set<String> = ["to", "cc", "bcc", "subject", "body", "mode", "attachments", "encrypt"]
         #expect(Set(object.keys).isSubset(of: allowed))
-        for key in ["encrypt", "sign", "allowPickupFallback", "pgpDraft"] {
-            #expect(object[key] == nil)
-        }
+        #expect(object["encrypt"] as? Bool == true)
         #expect(object["subject"] as? String == "Hi")
         #expect(object["cc"] as? String == "c@x.com")
     }
