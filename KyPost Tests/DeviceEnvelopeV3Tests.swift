@@ -871,7 +871,11 @@ nonisolated final class MemoryItemStore: SecureItemStoring, @unchecked Sendable 
 private final class FakeReportStore: EnrollmentReportStore, @unchecked Sendable {
     var summary: EnrollmentRecordSummary?
     var unreadable = false
-    var teardownReportPending = false
+    var teardownReport: String?
+    var teardownReportPending: Bool {
+        get { teardownReport != nil }
+        set { teardownReport = newValue ? "t0" : nil }
+    }
     var pendingReport: PendingEnrollmentReport?
     var pendingReportAttempts: Int? {
         get { pendingReport?.attempts }
@@ -888,7 +892,11 @@ private final class FakeReportStore: EnrollmentReportStore, @unchecked Sendable 
         pendingReport = next
         return true
     }
-    func clearTeardownReport() -> Bool { teardownReportPending = false; return true }
+    func clearTeardownReport(ifRevision expected: String) -> Bool {
+        guard teardownReport == expected else { return false }
+        teardownReport = nil
+        return true
+    }
 }
 
 @Suite struct EnrollmentReportTests {
@@ -1151,5 +1159,41 @@ private final class FakeReportStore: EnrollmentReportStore, @unchecked Sendable 
         releaseTo.yield()
         await first?.value
         #expect(sent.value == 1)
+    }
+
+    /// The server takes a late "enrolled" after the removal's "not enrolled"
+    /// was sent and before its answer. The removal is marked again; the report
+    /// under way must not clear that, and a last "not enrolled" follows by
+    /// itself.
+    @Test func aRemovalMarkedDuringARunIsReportedByAnother() async throws {
+        let vault = testVault()
+        #expect(vault.markTeardownReport())
+        let sent = Box<[EnrollmentReport]>([])
+        let (started, startedTo) = AsyncStream<Void>.makeStream()
+        let (release, releaseTo) = AsyncStream<Void>.makeStream()
+        let reporter = EnrollmentStateReporter(store: vault) { report in
+            sent.mutate { $0.append(report) }
+            startedTo.yield()
+            for await _ in release { break }
+            return .ok
+        }
+        let trigger = EnrollmentReportTrigger()
+        var second: Task<Void, Never>?
+        @MainActor func fire() -> Task<Void, Never>? {
+            trigger.fire(isLocked: false, blockedByAbandonedWipe: false, again: { second = fire() }) { reporter }
+        }
+        let first = try #require(fire())
+        for await _ in started { break }
+
+        #expect(vault.markTeardownReport())
+        #expect(fire() == nil)
+        releaseTo.yield()
+        await first.value
+        #expect(vault.teardownReportPending, "the first answer isn't about the second removal")
+
+        releaseTo.yield()
+        await second?.value
+        #expect(sent.value == [.notEnrolled, .notEnrolled])
+        #expect(!vault.teardownReportPending)
     }
 }

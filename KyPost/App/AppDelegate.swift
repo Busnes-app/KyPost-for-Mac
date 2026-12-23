@@ -136,6 +136,7 @@ enum PushLifecycle {
         enrollmentReportTrigger.fire(
             isLocked: graph.appLockManager.isLocked,
             blockedByAbandonedWipe: graph.securityWipe.blockedByAbandonedWipe,
+            again: runEnrollmentReporter,
             makeReporter: { graph.makeEnrollmentStateReporter() }
         )
     }

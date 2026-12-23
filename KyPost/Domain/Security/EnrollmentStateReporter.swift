@@ -96,13 +96,14 @@ nonisolated protocol EnrollmentReportStore: Sendable {
     /// Throws when the record cannot be read: an unreadable record proves
     /// nothing and must not speak for the device.
     func recordSummary() throws -> EnrollmentRecordSummary?
-    var teardownReportPending: Bool { get }
+    var teardownReport: String? { get }
     var pendingReport: PendingEnrollmentReport? { get }
     /// Compare-and-set: acts only while the marker is still `expected`, so a
     /// request that finishes after a newer delivery cannot clear or rewind it.
     @discardableResult
     func replacePendingReport(ifRevision expected: String, with next: PendingEnrollmentReport?) -> Bool
-    @discardableResult func clearTeardownReport() -> Bool
+    /// Compare-and-set, like `replacePendingReport`.
+    @discardableResult func clearTeardownReport(ifRevision expected: String) -> Bool
 }
 
 nonisolated extension EnrollmentVault: EnrollmentReportStore {
@@ -129,10 +130,14 @@ nonisolated struct EnrollmentStateReporter: Sendable {
         self.send = send
     }
 
+    /// The removal the server has yet to hear about.
+    var removalOwed: String? { store.teardownReport }
+
     /// One attempt, if a marker asks for one. Returns what was sent, or nil.
     @discardableResult
     func runIfNeeded() async -> EnrollmentReport? {
-        let tornDown = store.teardownReportPending
+        let removal = store.teardownReport
+        let tornDown = removal != nil
         let pending = store.pendingReport
         guard tornDown || pending != nil || refreshCapabilities else { return nil }
 
@@ -148,7 +153,7 @@ nonisolated struct EnrollmentStateReporter: Sendable {
         }
 
         let result = await send(report)
-        if tornDown, teardownReportSpent(result) { store.clearTeardownReport() }
+        if let removal, teardownReportSpent(result) { store.clearTeardownReport(ifRevision: removal) }
         // Only a pending acknowledgement counts attempts; a teardown report is
         // governed by its own marker above. Every write is conditional on the
         // revision read before sending: a re-enrollment while the request was
@@ -178,19 +183,25 @@ final class EnrollmentReportTrigger {
     private var inFlight: Task<Void, Never>?
 
     /// Starts a run unless gated or one is already in flight; returns it.
+    /// `again` is called when a removal was marked while the run was under way:
+    /// its own `fire` found this one in flight, and nothing else would report it
+    /// until the app is opened the next time.
     @discardableResult
     func fire(
         isLocked: Bool,
         blockedByAbandonedWipe: Bool,
+        again: @escaping @MainActor () -> Void = {},
         makeReporter: () -> EnrollmentStateReporter?
     ) -> Task<Void, Never>? {
         // Telling the server what key material this device holds is not a
         // claim to make while locked, or from a device the app failed to erase.
         guard !isLocked, !blockedByAbandonedWipe, inFlight == nil,
               let reporter = makeReporter() else { return nil }
+        let owedBefore = reporter.removalOwed
         let task = Task { [weak self] in
             await reporter.runIfNeeded()
             self?.inFlight = nil
+            if let owed = reporter.removalOwed, owed != owedBefore { again() }
         }
         inFlight = task
         return task

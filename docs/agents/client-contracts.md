@@ -576,7 +576,9 @@ Device envelopes (KyPost-Server #199/#201/#210):
   ceremony ends as `pairingEnded` does and claims nothing. A removal while the
   report is on its way may have reported "not enrolled" first, so
   `oweRemovalReport` marks the teardown again and runs the reporter: the server
-  ends at what is true. Only while that account is still paired.
+  ends at what is true. Only while that account is still paired. Each removal
+  mark carries a revision: a report clears only the one it read before sending,
+  and `EnrollmentReportTrigger` starts again when a newer one is there.
 - **Acknowledge with metadata.** A keyring is confirmed as
   `{encryptionEnrolled, envelopeVersion, materialGeneration, fingerprint}`
   with the delivered version (5, or 3 from a record stored before v3 was
