@@ -52,7 +52,7 @@ struct KeyringSignInClientTests {
         return try String(decoding: JSONSerialization.data(withJSONObject: fields), as: UTF8.self)
     }
 
-    private func exchange(_ client: KeyringSignInClient, name: String = "iPhone") async throws -> SignedInDevice {
+    private func exchange(_ client: KeyringSignInClient, name: String = "iPhone") async throws -> (phone: CreatedPhone, device: SignedInDevice?) {
         try await client.exchange(code: "c", state: "st", attempt: attempt, deviceName: name, appVersion: "1.2")
     }
 
@@ -84,7 +84,8 @@ struct KeyringSignInClientTests {
         var want = device
         want.keyDelivered = true
         want.hardExpiresAt = try Date("2027-01-22T10:00:00Z", strategy: .iso8601)
-        #expect(got == want)
+        #expect(got.device == want)
+        #expect(got.phone == CreatedPhone(deviceId: "d1", deviceSecret: "secret", endsAt: want.hardExpiresAt))
         let (request, body, _) = try sent()
         #expect(request.httpMethod == "POST")
         #expect(request.url?.absoluteString == "https://mail.staging.krotri.app/api/auth/native/oidc/exchange")
@@ -132,23 +133,39 @@ struct KeyringSignInClientTests {
 
     /// The phone exists at the server by then, so an older one's reply still has to name it.
     @Test func anOlderServersReplyIsRead() async throws {
-        let got = try await exchange(client(try exchangeReply(["keyringDelivered": nil])))
+        let got = try #require(try await exchange(client(try exchangeReply(["keyringDelivered": nil]))).device)
         #expect(got.deviceId == "d1" && got.deviceSecret == "secret" && got.keyDelivered == nil)
     }
 
     // MARK: Bad replies
 
-    @Test(arguments: ["deviceId", "subscriberId", "deviceSecret", "setupToken", "hardExpiresAt"])
-    func anExchangeReplyMustBeWhole(field: String) async throws {
-        for value in ["", nil] as [String?] {
+    @Test(arguments: ["deviceId", "deviceSecret"])
+    func aReplyWithoutThePhoneIsNone(field: String) async throws {
+        for value in ["", nil, 7] as [Any?] {
             let bad = client(try exchangeReply([field: value]))
             await #expect(throws: KeyringSignInError.unfinished) { try await exchange(bad) }
         }
     }
 
-    @Test func anotherKindOfTokenIsNotASetupToken() async throws {
-        let bad = client(try exchangeReply(["setupToken": "session_abc"]))
-        await #expect(throws: KeyringSignInError.unfinished) { try await exchange(bad) }
+    /// The phone exists at the server by then, so it is named whatever else is wrong.
+    @Test(arguments: ["subscriberId", "setupToken", "hardExpiresAt", "keyringDelivered"])
+    func whateverElseIsWrongThePhoneIsRead(field: String) async throws {
+        for value in ["", nil, 7, "session_abc", ["a": 1]] as [Any?] {
+            // Any text is a subscriber, and an older server does not say whether a key was delivered.
+            if field == "subscriberId", value as? String == "session_abc" { continue }
+            if field == "keyringDelivered", value == nil { continue }
+            let got = try await exchange(client(try exchangeReply([field: value])))
+            #expect(got.device == nil && got.phone.deviceId == "d1" && got.phone.deviceSecret == "secret")
+            #expect((got.phone.endsAt == nil) == (field == "hardExpiresAt"))
+        }
+    }
+
+    @Test(arguments: ["2027-01-22T10:00:00.5Z", "2027-01-22T10:00:00.500Z", "2027-01-22T10:00:00.500000000Z", "2027-01-22T12:00:00.500+02:00"])
+    func anEndWithFractionsOfASecondIsRead(text: String) async throws {
+        let got = try await exchange(client(try exchangeReply(["hardExpiresAt": text])))
+        let end = try #require(got.device?.hardExpiresAt)
+        let whole = try Date("2027-01-22T10:00:00Z", strategy: .iso8601)
+        #expect(abs(end.timeIntervalSince(whole) - 0.5) < 0.001 && got.phone.endsAt == end)
     }
 
     @Test func aReplyCutShortDoesNotCount() async throws {
@@ -201,6 +218,7 @@ struct KeyringSignInClientTests {
     }
 
     @Test func aDeviceDoesNotPrintItsSecrets() {
-        #expect(!"\(device)\(String(reflecting: device))".contains("secret"))
+        let phone = CreatedPhone(deviceId: "d1", deviceSecret: "secret", endsAt: nil)
+        #expect(!"\(device)\(String(reflecting: device))\(phone)\(String(reflecting: phone))".contains("secret"))
     }
 }

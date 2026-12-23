@@ -1153,7 +1153,10 @@ staging build alone until hosted Mail has passed its end-to-end tests there.
   native sign-in. The device exists at the server from the exchange's reply on,
   so a caller that does not save it must have it removed. The binding claim
   carries the setup token only, and works once. The sealed key is never sent.
-  A reply that is cut short, incomplete or not `200` ends the attempt.
+  A reply that is cut short, incomplete or not `200` ends the attempt. The exchange's
+  reply is read `deviceId` and `deviceSecret` first (`CreatedPhone`): whatever else is
+  missing or unreadable, that phone gets its removal record. Without a readable
+  `hardExpiresAt` the record has no end but the server's own answer.
 - **Phones the server must still forget** are in `PhoneRemovalStore`: one item per
   device with its ID, secret, server and end time, in a Keychain service of its own
   (`WhenUnlockedThisDeviceOnly`). They are not a pairing. An erase writes them

@@ -139,7 +139,7 @@ final class KeyringSignInCoordinator {
 
     private func run(_ mine: Int) async {
         // From the exchange until it is saved or given up.
-        var unsaved: SignedInDevice?
+        var unsaved: CreatedPhone?
         do {
             // Before anything of this person can be stored beside it.
             guard await makeCommit().eraseUnowned() else { throw Stop.message(Self.couldNotErase) }
@@ -154,12 +154,13 @@ final class KeyringSignInCoordinator {
             let attempt = try await unlocked(mine)
             guard case .code(let code, let sealed) = KeyringHandoff.parseCallback(callback, state: opened.state, mail: mail)
             else { throw KeyringSignInError.unfinished }
-            let device = try await client.exchange(
+            let reply = try await client.exchange(
                 code: code, state: opened.state, attempt: attempt, deviceName: deviceName(), appVersion: Self.appVersion
             )
             // Nothing may come between the answer and the record, not even a check that this still counts.
-            unsaved = device
-            try makeCommit().began(device, origin: mail.origin)
+            unsaved = reply.phone
+            try makeCommit().began(reply.phone, origin: mail.origin)
+            guard let device = reply.device else { throw KeyringSignInError.unfinished }
             guard let delivered = device.keyDelivered else { throw Stop.message(Self.serverTooOld) }
 
             _ = try await unlocked(mine)

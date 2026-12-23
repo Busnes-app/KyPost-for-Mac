@@ -41,9 +41,8 @@ import Testing
 
     private static let account = SignInAccount(issuer: "https://id.krotri.app", orgId: "o", userId: "u", clientId: "kypost")
     private static let oldKey = "AABBCCDDEEFF00112233445566778899AABBCCDD"
-    private static let device = SignedInDevice(
-        deviceId: "new", subscriberId: "u1", deviceSecret: "s-new", setupToken: "t",
-        hardExpiresAt: Date(timeIntervalSince1970: 1_900_000_000)
+    private static let phone = CreatedPhone(
+        deviceId: "new", deviceSecret: "s-new", endsAt: Date(timeIntervalSince1970: 1_900_000_000)
     )
 
     init() throws {
@@ -191,7 +190,7 @@ import Testing
         var disks: [Disk] = []
         onEachWrite { disks.append(read()) }
         let commit = graph.makeSignInCommit()
-        try commit.began(Self.device, origin: HostedMail.current.origin)
+        try commit.began(Self.phone, origin: HostedMail.current.origin)
         let recorded = disks.count
         try await commit.save(pairing("new"), keys: newKeys) { true }
         onEachWrite(nil)
@@ -232,7 +231,7 @@ import Testing
             let graph = try await prepare(before)
             graph.mailSignatureStore.save(MailSignatureSettings(isOn: true, text: "Kind regards"))
             let commit = graph.makeSignInCommit()
-            try commit.began(Self.device, origin: HostedMail.current.origin)
+            try commit.began(Self.phone, origin: HostedMail.current.origin)
             var count = 0
             refuse { _ in
                 count += 1
@@ -245,7 +244,7 @@ import Testing
             let reached = count >= refused
             if failure == .couldNotStart {
                 online.value = true
-                await commit.gaveUp(Self.device, origin: HostedMail.current.origin)
+                await commit.gaveUp(Self.phone, origin: HostedMail.current.origin)
                 #expect(sent.value == ["new": "s-new"], label)
             }
             // One refusal alone never leaves the erase for later.
@@ -282,7 +281,7 @@ import Testing
         let graph = try await prepare(.signedIn)
         try await fillMail()
         let commit = graph.makeSignInCommit()
-        try commit.began(Self.device, origin: HostedMail.current.origin)
+        try commit.began(Self.phone, origin: HostedMail.current.origin)
         // While the attempt goes on nobody removes its phone.
         await graph.phoneRemoval.run()
         #expect(sent.value.isEmpty && removals.keys == ["new"])
@@ -302,7 +301,7 @@ import Testing
     @Test func aKeyThatFailedTheChecksGoes() async throws {
         let graph = try await prepare(.signedIn)
         let commit = graph.makeSignInCommit()
-        try commit.began(Self.device, origin: HostedMail.current.origin)
+        try commit.began(Self.phone, origin: HostedMail.current.origin)
         graph.enrollmentVault.markTeardownReport()
         EnrollmentSession.shared.put(armoredKey: "k")
         try await commit.save(pairing("new"), keys: .none) { true }
@@ -314,7 +313,7 @@ import Testing
     @Test func theNewSecretWaitsBehindTheSameLock() async throws {
         let graph = try await prepare(.signedInBehindUnlock)
         let commit = graph.makeSignInCommit()
-        try commit.began(Self.device, origin: HostedMail.current.origin)
+        try commit.began(Self.phone, origin: HostedMail.current.origin)
         #expect(try PhoneRemovalStore(items: removals).record(for: "new")?.deviceSecret == nil)
         #expect(gated.items == ["old": "s-old", "new": "s-new"])
         try await commit.save(pairing("new"), keys: newKeys) { true }
@@ -329,9 +328,9 @@ import Testing
         let graph = try await prepare(.signedInBehindUnlock)
         let commit = graph.makeSignInCommit()
         if !wasRecorded { refuse { _ in true } }
-        let began = (try? commit.began(Self.device, origin: HostedMail.current.origin)) != nil
+        let began = (try? commit.began(Self.phone, origin: HostedMail.current.origin)) != nil
         #expect(began == wasRecorded)
-        await commit.gaveUp(Self.device, origin: HostedMail.current.origin)
+        await commit.gaveUp(Self.phone, origin: HostedMail.current.origin)
         refuse(nil)
         #expect(sent.value == ["new": "s-new"])
         #expect(graph.phoneRemoval.leftToThePerson.isEmpty)
@@ -342,7 +341,7 @@ import Testing
     @Test func aFailedSaveRemovesBothPhonesAtOnce() async throws {
         let graph = try await prepare(.signedIn)
         let commit = graph.makeSignInCommit()
-        try commit.began(Self.device, origin: HostedMail.current.origin)
+        try commit.began(Self.phone, origin: HostedMail.current.origin)
         vault.failWrites = true
         await #expect(throws: SignInCommit.Failure.couldNotSave) {
             try await commit.save(pairing("new"), keys: newKeys) { true }
@@ -356,7 +355,7 @@ import Testing
         let graph = try await prepare(.signedIn)
         try await writeByHand(graph)
         let commit = graph.makeSignInCommit()
-        try commit.began(Self.device, origin: HostedMail.current.origin)
+        try commit.began(Self.phone, origin: HostedMail.current.origin)
         vault.failWrites = true
         await #expect(throws: SignInCommit.Failure.couldNotSave) {
             try await commit.save(pairing("new"), keys: newKeys) { true }
@@ -368,7 +367,7 @@ import Testing
 
     private func signIn(_ next: Pairing, on graph: SingletonGraph) async throws {
         let commit = graph.makeSignInCommit()
-        try commit.began(Self.device, origin: HostedMail.current.origin)
+        try commit.began(Self.phone, origin: HostedMail.current.origin)
         try await commit.save(next, keys: .none) { true }
     }
 

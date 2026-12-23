@@ -75,22 +75,23 @@ struct SignInCommit {
 
     /// Right after the exchange, before any other wait: from here a crash removes the new phone. The secret is
     /// behind the same lock a pairing's would be.
-    func began(_ device: SignedInDevice, origin: String) throws {
-        phoneRemoval.hold(device.deviceId)
+    func began(_ phone: CreatedPhone, origin: String) throws {
+        phoneRemoval.hold(phone.deviceId)
         let gateOn = isGateOn()
-        if gateOn { try gated.store(device.deviceSecret, phone: device.deviceId) }
-        try phoneRemoval.record(PhoneRemovalRecord(
-            deviceId: device.deviceId, deviceSecret: gateOn ? nil : device.deviceSecret, origin: origin, endsAt: device.hardExpiresAt
-        ))
+        if gateOn { try gated.store(phone.deviceSecret, phone: phone.deviceId) }
+        try phoneRemoval.record(removalRecord(phone, secret: gateOn ? nil : phone.deviceSecret, origin: origin))
     }
 
     /// The attempt failed or was stopped: remove the new phone now if the server answers, later if not.
-    func gaveUp(_ device: SignedInDevice, origin: String) async {
-        phoneRemoval.remember(PhoneRemovalRecord(
-            deviceId: device.deviceId, deviceSecret: device.deviceSecret, origin: origin, endsAt: device.hardExpiresAt
-        ))
-        phoneRemoval.release(device.deviceId)
+    func gaveUp(_ phone: CreatedPhone, origin: String) async {
+        phoneRemoval.remember(removalRecord(phone, secret: phone.deviceSecret, origin: origin))
+        phoneRemoval.release(phone.deviceId)
         await phoneRemoval.run()
+    }
+
+    /// Without a readable end only the server's own answer ends the record.
+    private func removalRecord(_ phone: CreatedPhone, secret: String?, origin: String) -> PhoneRemovalRecord {
+        PhoneRemovalRecord(deviceId: phone.deviceId, deviceSecret: secret, origin: origin, endsAt: phone.endsAt ?? .distantFuture)
     }
 
     /// No wait from the first check to the last write, and a wipe, an unpair and the lock run on the main actor

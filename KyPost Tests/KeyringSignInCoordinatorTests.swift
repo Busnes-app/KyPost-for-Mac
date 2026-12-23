@@ -36,6 +36,8 @@ import Testing
         /// What the server says about it, when not the truth.
         var delivered: Bool?
         var saysDelivered = true
+        /// Replaces fields of the exchange's reply; nil leaves one out.
+        var exchangeChanges: [String: Any?] = [:]
         var expectsHandoff = true
         var damagesKey = false
         var device = "new"
@@ -85,6 +87,7 @@ import Testing
                     "hardExpiresAt": "2036-01-01T00:00:00Z", "keyringDelivered": delivered ?? sendsKey,
                 ]
                 if !saysDelivered { reply["keyringDelivered"] = nil }
+                for (name, value) in exchangeChanges { reply[name] = value }
                 return json(reply)
             case .binding: return json(binding(bindingUser ?? user))
             case .keys:
@@ -398,6 +401,31 @@ import Testing
         #expect(offlineAfterwards ? removals.keys == ["new"] : server.gone == ["new": "s-new"])
     }
 
+    /// The server made the phone, and the rest of its answer cannot be used: the phone goes, now or later.
+    @Test(arguments: ["hardExpiresAt", "subscriberId", "setupToken"], [false, true])
+    func anUnreadableAnswerLeavesARemovalRecord(field: String, offlineAfterwards: Bool) async throws {
+        for (id, value) in [("new-1", ""), ("new-2", nil)] as [(String, String?)] {
+            server.device = id
+            server.exchangeChanges = [field: value]
+            server.offline = offlineAfterwards
+            await signIn()
+            #expect(coordinator.status == KeyringSignInError.unfinished.message && coordinator.outcome == nil && phone == nil)
+            #expect(!server.seen.contains(.binding) && !graph.enrollmentVault.mayHoldKey && saved.value == 0)
+            #expect(offlineAfterwards ? removals.keys == [id] : server.gone[id] == "s-\(id)")
+            guard offlineAfterwards else { continue }
+            // It is removed as soon as the server answers.
+            server.offline = false
+            await graph.phoneRemoval.run(networkReturned: true)
+            #expect(server.gone[id] == "s-\(id)" && removals.keys.isEmpty)
+        }
+    }
+
+    @Test func anEndWithFractionsOfASecondSignsIn() async throws {
+        server.exchangeChanges = ["hardExpiresAt": "2036-01-01T00:00:00.123Z"]
+        await signIn()
+        #expect(coordinator.outcome == .signedIn && saved.value == 1)
+    }
+
     /// Unlocked with the Emergency Kit: KyIdentity does not count that as delivered.
     @Test func aKeyFromTheEmergencyKitIsAccepted() async throws {
         server.delivered = false
@@ -693,10 +721,17 @@ struct KeyringSignInSheetTests {
         UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.flatMap(\.windows).filter { !$0.isHidden }
     }
 
+    private func makeSheet() -> KeyringSignInSheet {
+        let sheet = KeyringSignInSheet()
+        sheet.scene = { UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.first }
+        sheet.start = { _ in true }
+        return sheet
+    }
+
     /// The sheet has a window of its own, so the app's can still show the lock screen, and closing it ends the wait.
     @Test func theSheetLeavesTheAppsWindowFree() async throws {
         let before = windows
-        let sheet = KeyringSignInSheet()
+        let sheet = makeSheet()
         let answer = Task { try await sheet.open(URL(string: "https://mail.staging.krotri.app/")!, mail: .staging) }
         for _ in 0..<50 where windows.count == before.count { try await Task.sleep(for: .milliseconds(10)) }
         #expect(windows.count == before.count + 1)
@@ -707,7 +742,7 @@ struct KeyringSignInSheetTests {
     }
 
     @Test func aNewSheetEndsTheOldOne() async throws {
-        let sheet = KeyringSignInSheet()
+        let sheet = makeSheet()
         let first = Task { try await sheet.open(URL(string: "https://mail.staging.krotri.app/")!, mail: .staging) }
         await Task.yield()
         let second = Task { try await sheet.open(URL(string: "https://mail.staging.krotri.app/")!, mail: .staging) }

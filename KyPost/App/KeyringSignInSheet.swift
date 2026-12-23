@@ -20,11 +20,15 @@ final class KeyringSignInSheet: NSObject, ASWebAuthenticationPresentationContext
     private var waiting: CheckedContinuation<URL?, any Error>?
     /// A closed sheet may still answer. It must not answer for the next one.
     private var current = 0
+    /// Seams for tests: iOS opens no sheet while a system question is over the app, and on a fresh simulator the
+    /// one about notifications stays there.
+    var scene: @MainActor () -> UIWindowScene? = { activeScene }
+    var start: @MainActor (ASWebAuthenticationSession) -> Bool = { $0.start() }
 
     /// The callback's address, or nil when the person closed the sheet.
     func open(_ url: URL, mail: HostedMail) async throws -> URL? {
         close()
-        guard let scene = Self.activeScene else { throw KeyringSignInError.unfinished }
+        guard let scene = scene() else { throw KeyringSignInError.unfinished }
         let window = UIWindow(windowScene: scene)
         window.rootViewController = UIViewController()
         window.backgroundColor = .clear
@@ -52,7 +56,7 @@ final class KeyringSignInSheet: NSObject, ASWebAuthenticationPresentationContext
             // The sheet keeps its trusted browser, so a later sign-in needs no approval.
             session.prefersEphemeralWebBrowserSession = false
             self.session = session
-            if !session.start() { finish(mine, .failure(KeyringSignInError.unfinished)) }
+            if !start(session) { finish(mine, .failure(KeyringSignInError.unfinished)) }
         }
     }
 
