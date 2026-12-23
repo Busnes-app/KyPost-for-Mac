@@ -605,6 +605,8 @@ nonisolated final class MemoryItemStore: SecureItemStoring, @unchecked Sendable 
     private let lock = NSLock()
     private var items: [String: Data] = [:]
     var failWrites = false
+    /// Only these cannot be written; `failWrites` is every item.
+    var failWritesOf: Set<String> = []
     var failReads = false
     var failRemoves = false
     /// Only these refuse to go; `failRemoves` is every item.
@@ -615,7 +617,7 @@ nonisolated final class MemoryItemStore: SecureItemStoring, @unchecked Sendable 
 
     func setData(_ data: Data, forKey key: String) throws {
         lock.lock(); defer { lock.unlock() }
-        if failWrites { throw KeychainStorage.KeychainError(status: errSecIO) }
+        if failWrites || failWritesOf.contains(key) { throw KeychainStorage.KeychainError(status: errSecIO) }
         items[key] = data
     }
 

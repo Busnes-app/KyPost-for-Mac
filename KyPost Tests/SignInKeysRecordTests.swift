@@ -129,9 +129,8 @@ import Testing
         let store = MemoryItemStore()
         let vault = testVault(store)
         try vault.store(privateKey: Data("OLD".utf8), identityFingerprint: "AB")
-        store.failWrites = true
+        store.failWritesOf = ["enrollment.signInProof"]
         #expect(throws: (any Error).self) { try vault.store(keys.record(ring: ring), signInProof: "PROOF") }
-        store.failWrites = false
         #expect(try vault.openRecord()?.material == Data("OLD".utf8))
     }
 
