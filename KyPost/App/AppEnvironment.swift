@@ -360,6 +360,12 @@ final class AppEnvironment {
         await check.value
     }
 
+    /// Locked, the startup wipe check still pending, or an abandoned wipe
+    /// blocking the app: a sign-in that began before this waits.
+    var isGated: Bool {
+        graph.appLockManager.isLocked || startupWipeVerdict == .pending || graph.securityWipe.blockedByAbandonedWipe
+    }
+
     /// Whether work outside a window (a push, a background pull) may touch
     /// the pairing or mail: the startup check has settled and no abandoned
     /// wipe blocks the app. Waits for the check.

@@ -283,13 +283,16 @@ import Testing
         #expect(sent.value == ["old": "s-old", "new": "s-new"])
     }
 
-    @Test func theStoredKeyStaysWhenItPassedTheChecks() async throws {
+    @Test func aKeyThatFailedTheChecksGoes() async throws {
         let graph = try await prepare(.signedIn)
         let commit = graph.makeSignInCommit()
         try commit.began(Self.device, origin: HostedMail.current.origin)
-        try await commit.save(pairing("new"), keys: .unchanged) { true }
-        #expect(graph.securePairingStore.signedInPhone == "new" && graph.enrollmentVault.pendingReport != nil)
-        #expect(try graph.enrollmentVault.storedHeader()?.identityFingerprint == Self.oldKey)
+        graph.enrollmentVault.markTeardownReport()
+        EnrollmentSession.shared.put(armoredKey: "k")
+        try await commit.save(pairing("new"), keys: .none) { true }
+        #expect(!EnrollmentSession.shared.isHeld)
+        #expect(graph.securePairingStore.signedInPhone == "new" && !graph.enrollmentVault.mayHoldKey)
+        #expect(graph.enrollmentVault.pendingReport == nil && graph.enrollmentVault.teardownReport == nil)
     }
 
     @Test func theNewSecretWaitsBehindTheSameLock() async throws {

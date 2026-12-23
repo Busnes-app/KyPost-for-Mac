@@ -20,11 +20,11 @@ import os
 
 @MainActor
 struct SignInCommit {
-    enum Keys {
-        /// Opened with the key this sign-in brought.
+    enum Keys: Sendable {
+        /// Opened and checked for this account. The proof names the new phone, so a kept key is stored again too.
         case new(SignInKeys, ring: PgpKeyring, proof: String)
-        /// The stored ones passed every check for this account, or there are none.
-        case unchanged
+        /// Encrypted mail stays locked. A key still here failed the checks, and goes.
+        case none
     }
 
     enum Failure: Error, Equatable {
@@ -110,11 +110,18 @@ struct SignInCommit {
         }
         do {
             try securePairingStore.savePairing(pairing)
-            if case .new(let secrets, let ring, let proof) = keys {
+            // An unlocked copy of the key before.
+            EnrollmentSession.shared.clear()
+            switch keys {
+            case .new(let secrets, let ring, let proof):
                 try enrollmentVault.store(secrets.record(ring: ring), signInProof: proof)
+                // Also when the app dies right after: the server knows nothing yet of this phone's key.
+                guard enrollmentVault.markReportPending() else { throw Failure.couldNotSave }
+            case .none:
+                // What is still to be said was about the old phone.
+                guard enrollmentVault.destroyReportingFailures().isEmpty, enrollmentVault.forgetPendingReports().isEmpty
+                else { throw Failure.couldNotSave }
             }
-            // Also when the app dies right after: the server knows nothing yet of this phone's key.
-            if enrollmentVault.mayHoldKey, !enrollmentVault.markReportPending() { throw Failure.couldNotSave }
             // While it names the paired phone, the next launch would erase this sign-in.
             try phoneRemoval.forget(pairing.signIn?.deviceId ?? "")
         } catch {

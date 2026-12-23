@@ -1151,6 +1151,17 @@ Contract: KyIdentity-server `docs/KEYRING.md` and
   proof, pending report, drop the new record, clear the marker, with no `await`.
   Every attempt that got a device ends in `save` or `gaveUp`. Only an empty phone or
   the same account may be saved over; anything else unpairs first.
+- **The attempt is `KeyringSignInCoordinator`**, at app scope. One at a time, with a
+  number (`epoch`) that a reset, unpair, wipe, Hostile Location Protection switch,
+  Cancel and the 18-minute limit raise; late work of an older number saves nothing.
+  Check it and the gate (`AppEnvironment.isGated`) after every wait. Between the
+  exchange's answer and `began` there is no wait and no check.
+- **A key that came and does not open is a failed sign-in,** never one without a key.
+  A code without a key keeps the stored key only when its sealed account matches the
+  binding, it opens the server's current keyring and the fingerprint matches; it is
+  then stored again, because the proof names the phone. Otherwise the key goes and
+  encrypted mail stays locked (`NoMailKey` says why). No key is stored under
+  Hostile Location Protection or without a passcode.
 - `KyPost Tests/keyringhandoff-vectors.json` is a verbatim copy of ky-primitives
   `keyringhandoff/testdata/vectors.json` at `a38f245e4cd778c72e084b91effd54eb1de37f3e`,
   SHA-256 `8035b95b44420856d686258d7ba9c1c0100feab5ad3677aaae450305233dd41b`.

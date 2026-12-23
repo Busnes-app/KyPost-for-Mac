@@ -87,15 +87,8 @@ final class KyIdentitySignOnCoordinator {
 
     var isWorking: Bool { phase != .idle }
 
-    /// The app's security gates, as they apply to a sign-on: locked, the
-    /// startup wipe check still pending, or an abandoned wipe blocking the
-    /// app. Read by KyPostApp too, so it can re-check when this clears.
-    static func appIsGated() -> Bool {
-        let graph = SingletonGraph.shared
-        return graph.appLockManager.isLocked
-            || AppEnvironment.shared.startupWipeVerdict == .pending
-            || graph.securityWipe.blockedByAbandonedWipe
-    }
+    /// Read by KyPostApp too, so it can re-check when this clears.
+    static func appIsGated() -> Bool { AppEnvironment.shared.isGated }
 
     init(notificationCenter: NotificationCenter = .default) {
         resetObservation = NotificationObservation(
