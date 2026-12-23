@@ -192,7 +192,8 @@ intact and the wipe landed a few hundred milliseconds later.
 - **It finishes the erase that is owed, never less.** `WipeStateStore.owed` says
   which: a full wipe unless both marker copies name the same smaller one. An
   unpair resumes as `AccountExit` and keeps the contacts the person kept; so does a sign-in stopped while
-  it was being saved (`SignInCommit`). With no
+  it was being saved (`OwedErase.signIn`), which also keeps the signature and the recipient pins
+  for the same person (`docs/agents/client-contracts.md`). With no
   marker, a removal record for the phone whose pairing is still here
   (`PhoneRemoval.isOwed`) is a full wipe; a record for any other phone erases
   nothing.

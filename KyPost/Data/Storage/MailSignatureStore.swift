@@ -8,7 +8,8 @@
 //  except as part of a message body.
 //
 //  Account data: unpair, the failed-unlock reset and the security wipe all
-//  clear it. It is a setting the user typed rather than something derived
+//  clear it; a sign-in that stopped halfway keeps it for the same person
+//  (`keptFor`). It is a setting the user typed rather than something derived
 //  from their mail, so Hostile Location Protection leaves it alone.
 //
 
@@ -62,6 +63,7 @@ final class MailSignatureStore {
     static let isOnKey = "compose.signature.on"
     static let addToRepliesKey = "compose.signature.replies"
     static let addToForwardsKey = "compose.signature.forwards"
+    static let keptForKey = "compose.signature.keptFor"
 
     private let defaults: UserDefaults
 
@@ -101,8 +103,15 @@ final class MailSignatureStore {
         return nil
     }
 
+    /// Whose signature and recipient pins these are, set by every sign-in (`SignInCommit`). A sign-in that stops
+    /// halfway leaves both on a signed-out phone: only this account may find them there. Goes with the signature.
+    var keptFor: MailAccount? {
+        get { defaults.data(forKey: Self.keptForKey).flatMap { try? JSONDecoder().decode(MailAccount.self, from: $0) } }
+        set { defaults.set(newValue.flatMap { try? JSONEncoder().encode($0) }, forKey: Self.keptForKey) }
+    }
+
     func clear() {
-        for key in [Self.key, Self.isOnKey, Self.addToRepliesKey, Self.addToForwardsKey] {
+        for key in [Self.key, Self.isOnKey, Self.addToRepliesKey, Self.addToForwardsKey, Self.keptForKey] {
             defaults.removeObject(forKey: key)
         }
     }

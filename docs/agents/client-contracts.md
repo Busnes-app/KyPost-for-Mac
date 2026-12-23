@@ -1155,12 +1155,18 @@ staging build alone until hosted Mail has passed its end-to-end tests there.
   the startup wipe check has settled: a record can name the phone still here.
 - **Saving a sign-in is `SignInCommit`**, with no journal of its own. The new phone's
   removal record means "started", held back only while the attempt runs (`hold`);
-  the unpair marker means "saving"; the old phone's record means "saved". So a stop
+  the erase marker `OwedErase.signIn` means "saving"; the old phone's record means "saved". So a stop
   or a refused write leaves the old sign-in, the new one, or a clean phone with the
   contacts, never a key without its pairing. Order: marker, old phone's record, pairing, key and
   proof, pending report, drop the new record, clear the marker, with no `await`.
   Every attempt that got a device ends in `save` or `gaveUp`. Only an empty phone or
   the same account may be saved over; anything else unpairs first.
+- **A sign-in that stops halfway loses nothing the person wrote.** The signature and the
+  keys verified by QR exist only on this phone, so that erase keeps them, with the
+  contacts and their unsent changes. `MailSignatureStore.keptFor` names their owner:
+  another account's sign-in or a pairing by QR clears them first, and without a name they
+  go. Every other way of leaving clears them. A new store of something typed here and held
+  nowhere else must follow the same rule (`AccountTeardown.keepsWhatOnlyThisPhoneHas`).
 - **The attempt is `KeyringSignInCoordinator`**, at app scope. One at a time, with a
   number (`epoch`) that a reset, unpair, wipe, Hostile Location Protection switch,
   Cancel and the 18-minute limit raise; late work of an older number saves nothing.

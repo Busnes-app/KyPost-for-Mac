@@ -244,7 +244,8 @@ Domain.
   platforms. The lock also closes compose's own sheets and dialogs, which
   would otherwise sit above the cover.
 - **The signature is the mobile signature: on this device only**
-  (`MailSignatureStore`, owner decision 2026-11-03). It is separate from the
+  (`MailSignatureStore`, owner decision 2026-11-03). Unpairing clears it; a sign-in that
+  stops halfway does not (`keptFor`). It is separate from the
   web signatures KyPost-Server stores (`docs/SIGNATURES.md` there); the app
   never fetches `/api/mail/signatures` and never sends the signature except
   in a message body. Settings → Signature: a switch (off by default; a text

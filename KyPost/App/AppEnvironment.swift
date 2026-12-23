@@ -408,7 +408,7 @@ final class AppEnvironment {
             startupWipeVerdict = .settled(await performSecurityWipe())
         } else if let owed {
             let result = await graph.makeAccountExit()
-                .run(removingContacts: owed == .unpairAndContacts, resuming: true).result
+                .run(owed, resuming: true).result
             if result != .complete { wipeNotice = result }
             startupWipeVerdict = .settled(result)
         } else {

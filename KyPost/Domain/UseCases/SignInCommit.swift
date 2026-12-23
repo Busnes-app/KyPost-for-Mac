@@ -43,6 +43,8 @@ struct SignInCommit {
     let securePairingStore: SecurePairingStore
     let enrollmentVault: EnrollmentVault
     let gated: any GatedCredentialStoring
+    let signature: MailSignatureStore
+    let recipientPins: RecipientPinStore
     let isGateOn: () -> Bool
     let exit: () -> AccountExit
 
@@ -87,7 +89,7 @@ struct SignInCommit {
             return
         }
         // The new phone's record is dropped only once its pairing is stored, and then the exit writes it again.
-        _ = await exit().run(removingContacts: false, resuming: true)
+        _ = await exit().run(.signIn, resuming: true)
         phoneRemoval.release(signIn.deviceId)
         await phoneRemoval.run()
         throw .couldNotSave
@@ -98,8 +100,14 @@ struct SignInCommit {
         do {
             // The marker before the record: a record for the phone still paired is a full wipe without one.
             let old = try securePairingStore.removalRecord()
-            wipeState.begin(hostileLocationEnabled: false, owed: .unpair)
-            guard wipeState.owed == .unpair else { throw Failure.couldNotStart }
+            // Kept from a sign-in that stopped halfway, and not this person's.
+            if let kept = signature.keptFor, kept != MailAccount(pairing) {
+                recipientPins.clear()
+                signature.clear()
+            }
+            signature.keptFor = MailAccount(pairing)
+            wipeState.begin(hostileLocationEnabled: false, owed: .signIn)
+            guard wipeState.owed == .signIn else { throw Failure.couldNotStart }
             if let old { try phoneRemoval.record(old) }
         } catch {
             Log.app.error("Could not begin saving a sign-in: \(error)")

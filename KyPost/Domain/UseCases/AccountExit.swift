@@ -32,20 +32,27 @@ struct AccountExit {
     let deregister: () async -> Void
 
     /// `contactsNote` says which of the contacts could not be removed; that alone does not leave the exit owed,
-    /// because only the person can allow it.
-    func run(removingContacts: Bool, resuming: Bool = false) async -> (result: WipeResult, contactsNote: String?) {
+    /// because only the person can allow it. `.signIn` keeps what only this phone has; without a note of whose it
+    /// is, that goes too.
+    func run(_ owed: OwedErase, resuming: Bool = false) async -> (result: WipeResult, contactsNote: String?) {
         // Before anything waits: a sign-in or pairing in flight must not pair this phone again.
         AppEnvironment.postSessionReset()
         // Kept contacts must stay known as this account's, so another account is asked before they are uploaded.
         contactSyncRepository?.recordAccountIfUnknown()
         var note: String?
-        let steps = steps(removingContacts: removingContacts, resuming: resuming) { note = $0 }
-        let result = await securityWipe.run(steps: steps, owed: removingContacts ? .unpairAndContacts : .unpair)
+        let steps = steps(owed, resuming: resuming) { note = $0 }
+        let result = await securityWipe.run(steps: steps, owed: owed)
         return (result, note)
     }
 
+    func run(removingContacts: Bool, resuming: Bool = false) async -> (result: WipeResult, contactsNote: String?) {
+        await run(removingContacts ? .unpairAndContacts : .unpair, resuming: resuming)
+    }
+
     /// In order, after the marker. Every one is safe to repeat.
-    func steps(removingContacts: Bool, resuming: Bool, noteContacts: @escaping (String) -> Void) -> [WipeStep] {
+    func steps(_ owed: OwedErase, resuming: Bool, noteContacts: @escaping (String) -> Void) -> [WipeStep] {
+        var teardown = teardown
+        teardown.keepsWhatOnlyThisPhoneHas = owed == .signIn && teardown.mailSignatureStore?.keptFor != nil
         var steps = [
             WipeStep("phoneRemoval") {
                 if let record = Self.removalRecord(securePairingStore) {
@@ -56,7 +63,7 @@ struct AccountExit {
                 // Readable until its step below; nothing may use it meanwhile.
                 securePairingStore.retireCurrentPairing()
             },
-            WipeStep(Step.account) {
+            WipeStep(Step.account) { [teardown] in
                 guard await teardown.run() else { throw WipeStepFailure("some of the account's data is still here") }
             },
             WipeStep(Step.pairing) {
@@ -66,7 +73,7 @@ struct AccountExit {
                 try desktopSessionStore.clear()
             },
         ]
-        if removingContacts, let contactSyncRepository {
+        if owed == .unpairAndContacts, let contactSyncRepository {
             steps.append(WipeStep(Step.contacts) {
                 do {
                     try await contactSyncRepository.removeContactsFromThisDevice()

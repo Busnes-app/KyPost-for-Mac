@@ -113,6 +113,18 @@ import Testing
         return graph
     }
 
+    /// What exists only on this phone: the signature, a key verified by QR and a contact change not sent yet.
+    private func writeByHand(_ graph: SingletonGraph) async throws {
+        graph.mailSignatureStore.save(MailSignatureSettings(isOn: true, text: "Kind regards"))
+        #expect(graph.recipientPinStore.pin(addresses: ["a@x"], publicKey: TestPgpFixtures.armoredPublic))
+        try await graph.contactSyncRepository.saveContact(Contact(name: "Unsent", createdAt: Date(), updatedAt: Date()))
+        graph.contactPendingDeletesStore.add("deleted-here")
+    }
+
+    private func isKept(_ graph: SingletonGraph) -> Bool {
+        graph.mailSignatureStore.signature == "Kind regards" && graph.recipientPinStore.pin(for: "a@x") != nil
+    }
+
     private func read() -> Disk {
         Disk(
             keychain: keychain.contents, vault: vault.contents, removals: removals.contents, gated: gated.items,
@@ -174,6 +186,7 @@ import Testing
     @Test(arguments: Before.allCases)
     func aSignInCutOffAnywhereIsOldCleanOrNew(before: Before) async throws {
         let graph = try await prepare(before)
+        try await writeByHand(graph)
         var disks: [Disk] = []
         onEachWrite { disks.append(read()) }
         let commit = graph.makeSignInCommit()
@@ -190,6 +203,7 @@ import Testing
             write(disk)
             try await fillMail()
             let (stands, told) = try await relaunch(label)
+            #expect(isKept(try makeGraph()), label)
             guard let stands else { continue }
             if seen.last != stands { seen.append(stands) }
             let old: Set<String> = before == .empty ? [] : ["old"]
@@ -216,6 +230,7 @@ import Testing
         while true {
             let label: Comment = "write \(refused) refused\(andAllAfter ? " and all after" : "")"
             let graph = try await prepare(before)
+            graph.mailSignatureStore.save(MailSignatureSettings(isOn: true, text: "Kind regards"))
             let commit = graph.makeSignInCommit()
             try commit.began(Self.device, origin: HostedMail.current.origin)
             var count = 0
@@ -241,6 +256,7 @@ import Testing
             let left = graph.phoneRemoval.leftToThePerson
             online.value = true
             let (stands, told) = try await relaunch(label, left: left)
+            #expect(try makeGraph().mailSignatureStore.signature == "Kind regards", label)
             let old: Set<String> = before == .empty ? [] : ["old"]
             switch failure {
             case nil:
@@ -333,6 +349,63 @@ import Testing
         }
         #expect(sent.value == ["old": "s-old", "new": "s-new"] && removals.keys.isEmpty)
         #expect(graph.securityWipe.owedErase == nil)
+    }
+
+    /// A signed-out phone with what the person wrote still on it.
+    private func stoppedHalfway() async throws -> SingletonGraph {
+        let graph = try await prepare(.signedIn)
+        try await writeByHand(graph)
+        let commit = graph.makeSignInCommit()
+        try commit.began(Self.device, origin: HostedMail.current.origin)
+        vault.failWrites = true
+        await #expect(throws: SignInCommit.Failure.couldNotSave) {
+            try await commit.save(pairing("new"), keys: newKeys) { true }
+        }
+        vault.failWrites = false
+        #expect(try graph.securePairingStore.storedSignIn() == .none && isKept(graph))
+        return graph
+    }
+
+    private func signIn(_ next: Pairing, on graph: SingletonGraph) async throws {
+        let commit = graph.makeSignInCommit()
+        try commit.began(Self.device, origin: HostedMail.current.origin)
+        try await commit.save(next, keys: .none) { true }
+    }
+
+    @Test func whatOnlyThisPhoneHasWaitsForTheSamePerson() async throws {
+        let graph = try await stoppedHalfway()
+        try await signIn(pairing("new"), on: graph)
+        #expect(isKept(graph))
+        #expect(await graph.contactSyncRepository.unsyncedChangeCount() == 2)
+        // Leaving on purpose still takes it.
+        _ = await graph.makeAccountExit().run(removingContacts: false)
+        #expect(!isKept(graph) && graph.mailSignatureStore.signature.isEmpty && graph.recipientPinStore.all().isEmpty)
+        #expect(graph.mailSignatureStore.keptFor == nil)
+    }
+
+    @Test func anotherPersonNeverFindsIt() async throws {
+        let graph = try await stoppedHalfway()
+        var other = pairing("new")
+        other.sub = "u2"
+        try await signIn(other, on: graph)
+        #expect(graph.mailSignatureStore.signature.isEmpty && graph.recipientPinStore.all().isEmpty)
+        #expect(graph.mailSignatureStore.keptFor == MailAccount(other))
+
+        // Paired by QR instead: that erases it first.
+        let byLink = try await stoppedHalfway()
+        #expect(byLink.deviceRegistrationService.previousKeyRemains())
+        #expect(await byLink.deviceRegistrationService.onAccountReplaced?() == true)
+        #expect(byLink.mailSignatureStore.signature.isEmpty && byLink.recipientPinStore.all().isEmpty)
+        #expect(!byLink.deviceRegistrationService.previousKeyRemains())
+    }
+
+    @Test func whatNobodyIsNamedForGoes() async throws {
+        let graph = try await prepare(.signedIn)
+        try await writeByHand(graph)
+        graph.wipeStateStore.begin(hostileLocationEnabled: false, owed: .signIn)
+        _ = try await relaunch("no owner")
+        let after = try makeGraph()
+        #expect(after.mailSignatureStore.signature.isEmpty && after.recipientPinStore.all().isEmpty)
     }
 
     @Test func anEndedAttemptChangesNothing() async throws {

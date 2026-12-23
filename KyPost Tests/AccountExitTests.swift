@@ -99,7 +99,7 @@ import Testing
             let before = try makeGraph()
             try await fill(before)
             before.wipeStateStore.begin(hostileLocationEnabled: false, owed: removingContacts ? .unpairAndContacts : .unpair)
-            let steps = before.makeAccountExit().steps(removingContacts: removingContacts, resuming: false) { _ in }
+            let steps = before.makeAccountExit().steps(removingContacts ? .unpairAndContacts : .unpair, resuming: false) { _ in }
             count = steps.count
             for step in steps.prefix(done) { try await step.run() }
 
@@ -208,7 +208,7 @@ import Testing
     @Test func thePairingBeingLeftIsRetiredFirst() async throws {
         let graph = try makeGraph()
         try await fill(graph)
-        try await graph.makeAccountExit().steps(removingContacts: false, resuming: false) { _ in }[0].run()
+        try await graph.makeAccountExit().steps(.unpair, resuming: false) { _ in }[0].run()
         #expect(try graph.securePairingStore.loadPairing() != nil)
         #expect(try graph.securePairingStore.loadActivePairing() == nil)
     }

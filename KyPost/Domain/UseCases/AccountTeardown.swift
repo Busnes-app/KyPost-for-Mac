@@ -29,6 +29,9 @@ struct AccountTeardown {
     /// actions, rows on screen and in-flight refreshes
     /// (`InboxViewModel.forgetAccount`).
     var forgetInbox: (() -> Void)?
+    /// The signature and the keys verified by QR exist nowhere else. They stay only where the same person is
+    /// about to come back (`OwedErase.signIn`).
+    var keepsWhatOnlyThisPhoneHas = false
     /// Where an older build's relay session cached responses. Tests pass a
     /// private cache: see "Tests never seed `URLCache.shared`" in AGENTS.md.
     var legacyHTTPCache: URLCache = .shared
@@ -76,10 +79,12 @@ struct AccountTeardown {
             Log.push.error("Could not clear notification history on leaving the account: \(error)")
             complete = false
         }
-        // Keys verified by QR belong to this account's address book.
-        recipientPinStore?.clear()
-        // The signature belongs to the account being left, not the next.
-        mailSignatureStore?.clear()
+        if !keepsWhatOnlyThisPhoneHas {
+            // Keys verified by QR belong to this account's address book.
+            recipientPinStore?.clear()
+            // The signature belongs to the account being left, not the next.
+            mailSignatureStore?.clear()
+        }
         // The account's mail — every cached row and body, in or out of the
         // window, and the cursors. Mail older than the window is never pruned
         // by a refresh, so left here it would be listed under the next

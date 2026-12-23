@@ -388,7 +388,8 @@ final class SingletonGraph {
         // An erase still owed would run at the next launch, over the new account: finish it first.
         service.previousKeyRemains = { [weak self] in
             guard let self else { return true }
-            return enrollmentVault.mayHoldKey || securityWipe.owedErase != nil
+            // So does what a sign-in that stopped halfway kept for its person.
+            return enrollmentVault.mayHoldKey || securityWipe.owedErase != nil || mailSignatureStore.keptFor != nil
         }
         service.whileNoKeyRemains = { [weak self] save in
             try self?.enrollmentVault.whileNoKeyRemains(save) ?? false
@@ -490,6 +491,8 @@ final class SingletonGraph {
             securePairingStore: securePairingStore,
             enrollmentVault: enrollmentVault,
             gated: gatedCredentialStore,
+            signature: mailSignatureStore,
+            recipientPins: recipientPinStore,
             isGateOn: { [credentialGateService] in credentialGateService.isEnabled },
             exit: makeAccountExit
         )

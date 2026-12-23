@@ -25,6 +25,9 @@ nonisolated enum OwedErase: String, Sendable {
     /// Leaving an account, by unpairing or by signing in to another. The person's contacts stay.
     case unpair
     case unpairAndContacts
+    /// A sign-in stopped while it was being saved. As `unpair`, but what only this phone has stays for the same
+    /// person (`MailSignatureStore.keptFor`).
+    case signIn
 }
 
 nonisolated final class WipeStateStore: Sendable {
