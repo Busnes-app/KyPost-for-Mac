@@ -85,7 +85,9 @@ Each rule below is a defect someone already found once.
   window still knows whose it is. **An archive without it is nobody's**
   (`accountUnknown`): a build that did not record the account wrote it, so the
   window takes no account and sends nothing. `recordsAccount` in the archive is
-  what tells it from a window opened while nothing was paired.
+  what tells it from a window opened while nothing was paired. **A reply or
+  forward is bound when it is pressed**, not when its window opens
+  (`InboxViewModel.owned`, `startForward`).
 - **Every request a window makes names its account**: send, both drafts, the
   recipient key check, the encrypted sender. The pairing read that
   authenticates is the one compared (`MailRepository.makeSource(as:)`,
@@ -578,7 +580,10 @@ Device envelopes (KyPost-Server #199/#201/#210):
   `oweRemovalReport` marks the teardown again and runs the reporter: the server
   ends at what is true. Only while that account is still paired. Each removal
   mark carries a revision: a report clears only the one it read before sending,
-  and `EnrollmentReportTrigger` starts again when a newer one is there.
+  and `EnrollmentReportTrigger` starts again when a newer one is there. It starts
+  again too when a key was stored while "not enrolled" was on its way, because the
+  server may have taken that after the new "enrolled". Never before the older
+  request has ended: that order is what makes the last word true.
 - **Acknowledge with metadata.** A keyring is confirmed as
   `{encryptionEnrolled, envelopeVersion, materialGeneration, fingerprint}`
   with the delivered version (5, or 3 from a record stored before v3 was

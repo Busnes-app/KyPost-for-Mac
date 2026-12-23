@@ -897,6 +897,10 @@ private final class FakeReportStore: EnrollmentReportStore, @unchecked Sendable 
         teardownReport = nil
         return true
     }
+    func markReportPending() -> Bool {
+        pendingReport = PendingEnrollmentReport(attempts: 0, revision: UUID().uuidString)
+        return true
+    }
 }
 
 @Suite struct EnrollmentReportTests {
@@ -1195,5 +1199,53 @@ private final class FakeReportStore: EnrollmentReportStore, @unchecked Sendable 
         await second?.value
         #expect(sent.value == [.notEnrolled, .notEnrolled])
         #expect(!vault.teardownReportPending)
+    }
+
+    /// The other way round: the server takes a held-up "not enrolled" after the setup
+    /// that followed has reported its key. The older request's end sends the state again.
+    @Test func aKeyStoredDuringAnOlderRemovalReportIsSaidAgain() async throws {
+        let vault = testVault()
+        #expect(vault.markTeardownReport())
+        let server = Box<[EnrollmentReport]>([]) // in the order the server takes them
+        let (started, startedTo) = AsyncStream<Void>.makeStream()
+        let (release, releaseTo) = AsyncStream<Void>.makeStream()
+        let reporter = EnrollmentStateReporter(store: vault) { report in
+            if report == .notEnrolled {
+                startedTo.yield()
+                for await _ in release { break }
+            }
+            server.mutate { $0.append(report) }
+            return .ok
+        }
+        let trigger = EnrollmentReportTrigger()
+        var second: Task<Void, Never>?
+        @MainActor func fire() -> Task<Void, Never>? {
+            trigger.fire(isLocked: false, blockedByAbandonedWipe: false, again: { second = fire() }) { reporter }
+        }
+        let first = try #require(fire())
+        for await _ in started { break }
+
+        try vault.store(privateKey: Data("KEY".utf8), identityFingerprint: "FP")
+        server.mutate { $0.append(.legacy) } // the setup's own report
+        releaseTo.yield()
+        await first.value
+        await second?.value
+        #expect(server.value == [.legacy, .notEnrolled, .legacy])
+        #expect(vault.pendingReport == nil)
+    }
+
+    /// Said again at the next opening when it can't be said now.
+    @Test func aStateThatCannotBeSaidAgainStaysOwed() async throws {
+        let vault = testVault()
+        #expect(vault.markTeardownReport())
+        let reporter = EnrollmentStateReporter(store: vault) { _ in
+            try? vault.store(privateKey: Data("KEY".utf8), identityFingerprint: "FP")
+            return .failed("offline")
+        }
+        #expect(await reporter.run().superseded)
+        #expect(vault.pendingReport?.attempts == 0)
+        let again = await reporter.run()
+        #expect(again.sent == .legacy && !again.superseded)
+        #expect(vault.pendingReport?.attempts == 1)
     }
 }

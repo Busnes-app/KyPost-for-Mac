@@ -55,6 +55,9 @@ final class MailRepository {
         return RelayMailSource(httpClient: httpClient, serverUrl: pairing.srv, auth: RelayAuth(pairing: pairing))
     }
 
+    /// Demo mail belongs to no account.
+    var hasAccounts: Bool { overrideSource == nil }
+
     /// The account mail goes out as now, or nil when there is none.
     func activeAccount() throws -> MailAccount? {
         overrideSource == nil ? try securePairingStore.loadActiveAccount() : nil

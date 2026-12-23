@@ -781,11 +781,11 @@ struct MacRootView: View {
         if let email = singleSelectedEmail, mayComposeFromList(email) {
             commands.reply = {
                 let own = SingletonGraph.shared.pgpSendService.ownAddresses
-                openWindow(id: "compose", value: ComposeDraft.reply(to: email, ownAddresses: own))
+                openFromList(.reply(to: email, ownAddresses: own))
             }
             commands.replyAll = {
                 let own = SingletonGraph.shared.pgpSendService.ownAddresses
-                openWindow(id: "compose", value: ComposeDraft.replyAll(to: email, ownAddresses: own))
+                openFromList(.replyAll(to: email, ownAddresses: own))
             }
             commands.forward = { forwardFromList(email) }
         }
@@ -803,15 +803,17 @@ struct MacRootView: View {
 
     /// Forward from the list, carrying the attachments as the reader does.
     private func forwardFromList(_ email: Email) {
-        let draft = ComposeDraft.forward(email)
-        Task {
-            await runForward(
-                draftID: draft.id,
-                listing: { await inboxViewModel.attachmentListing(for: email) },
-                fetch: { try? await inboxViewModel.attachmentData($0, of: email) },
-                open: { openWindow(id: "compose", value: draft) }
-            )
+        let started = inboxViewModel.startForward(.forward(email), of: email) {
+            openWindow(id: "compose", value: $0)
         }
+        if started == nil { inboxViewModel.showNotice(composeWithoutAccountNotice) }
+    }
+
+    private func openFromList(_ draft: ComposeDraft) {
+        guard let draft = inboxViewModel.owned(draft) else {
+            return inboxViewModel.showNotice(composeWithoutAccountNotice)
+        }
+        openWindow(id: "compose", value: draft)
     }
 
     /// Opens the email a notification tap pointed at. The target is consumed

@@ -58,7 +58,7 @@ struct EmailDetailView: View {
     /// than read the still-empty `attachments`. Nil on failure.
     @State private var attachmentListing: Task<[EmailAttachment]?, Never>?
     /// The Forward in progress; cancelled when the screen goes away.
-    @State private var forwardTask: Task<Void, Never>?
+    @State private var forwardTask: Task<Bool, Never>?
     /// A moving action is in flight; its buttons wait for the answer.
     @State private var isActing = false
     /// The snooze sheet for this message.
@@ -331,13 +331,13 @@ struct EmailDetailView: View {
         // Dimmed instead, and pressing it explains.
         Group {
             Button {
-                replyOrExplain { compose(.reply(to: shown, ownAddresses: ownAddresses)) }
+                replyOrExplain { answer(.reply(to: shown, ownAddresses: ownAddresses)) }
             } label: {
                 Label("Reply", systemImage: "arrowshape.turn.up.left")
             }
             .help(replyAvailable ? "Reply to the sender" : replyUnavailableHelp)
             Button {
-                replyOrExplain { compose(.replyAll(to: shown, ownAddresses: ownAddresses)) }
+                replyOrExplain { answer(.replyAll(to: shown, ownAddresses: ownAddresses)) }
             } label: {
                 Label("Reply All", systemImage: "arrowshape.turn.up.left.2")
             }
@@ -412,8 +412,8 @@ struct EmailDetailView: View {
     private var messageCommands: MessageCommands {
         let movable = !isActing
         return MessageCommands(
-            reply: { replyOrExplain { compose(.reply(to: shown, ownAddresses: ownAddresses)) } },
-            replyAll: { replyOrExplain { compose(.replyAll(to: shown, ownAddresses: ownAddresses)) } },
+            reply: { replyOrExplain { answer(.reply(to: shown, ownAddresses: ownAddresses)) } },
+            replyAll: { replyOrExplain { answer(.replyAll(to: shown, ownAddresses: ownAddresses)) } },
             forward: preparingForward ? nil : { replyOrExplain { forward() } },
             archive: movable ? { act(.archive) } : nil,
             junk: movable ? { act(.spam) } : nil,
@@ -495,6 +495,12 @@ struct EmailDetailView: View {
         }
     }
 
+    /// Reply and Reply All, as this mail's account.
+    private func answer(_ draft: ComposeDraft) {
+        guard let draft = inboxViewModel.owned(draft) else { return showReaderNotice(composeWithoutAccountNotice) }
+        compose(draft)
+    }
+
     /// Opens a prefilled composition: its own window on macOS (matching
     /// plain compose), a sheet on iOS.
     private func compose(_ draft: ComposeDraft) {
@@ -543,22 +549,17 @@ struct EmailDetailView: View {
     /// is a scene value state restoration writes to disk.
     ///
     /// Waits for the attachment listing when it has not landed yet, and opens
-    /// nothing if a session boundary passes meanwhile (`runForward`).
+    /// nothing if a session boundary passes or the account changes meanwhile (`runForward`).
     private func forward() {
         guard forwardTask == nil else { return }
-        let draft = ComposeDraft.forward(shown)
-        let pendingListing = attachmentListing
+        let started = inboxViewModel.startForward(
+            .forward(shown), of: email, listing: attachmentListing.map { pending in { await pending.value } }, open: compose
+        )
+        guard let started else { return showReaderNotice(composeWithoutAccountNotice) }
         preparingForward = true
-        forwardTask = Task {
-            await runForward(
-                draftID: draft.id,
-                listing: {
-                    if let pendingListing { return await pendingListing.value }
-                    return await inboxViewModel.attachmentListing(for: email)
-                },
-                fetch: { attachment in try? await inboxViewModel.attachmentData(attachment, of: email) },
-                open: { compose(draft) }
-            )
+        forwardTask = started
+        Task {
+            _ = await started.value
             preparingForward = false
             forwardTask = nil
         }

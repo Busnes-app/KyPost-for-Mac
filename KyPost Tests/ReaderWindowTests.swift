@@ -13,13 +13,14 @@ import Testing
 @MainActor
 private func makeViewModel(
     client: HTTPClient,
+    store: SecurePairingStore? = nil,
     windowGate: @escaping @MainActor () -> Bool = { true }
 ) throws -> InboxViewModel {
     let defaults = UserDefaults(suiteName: "test.\(UUID().uuidString)")!
     let db = try AppDatabase(inMemory: true)
     return InboxViewModel(
         mailRepository: MailRepository(
-            securePairingStore: try makePairedStore(),
+            securePairingStore: try store ?? makePairedStore(),
             emailDAO: EmailDAO(modelContainer: db.container),
             httpClient: client
         ),
@@ -117,6 +118,67 @@ private func mailClient(failing: Bool = false, requests: Box<Int>? = nil) -> HTT
 
         viewModel.forgetAccount()
         #expect(await viewModel.resolveEmail(for: result.id) == nil)
+    }
+}
+
+/// Reply and Forward belong to the account of the message, also when another one is
+/// paired before compose opens.
+@Suite @MainActor struct ReplyAccountTests {
+    private func start(
+        _ viewModel: InboxViewModel, _ handoff: ForwardAttachmentHandoff, _ gate: AsyncGate, _ opened: Box<ComposeDraft?>
+    ) async throws -> Task<Bool, Never> {
+        await viewModel.load()
+        let email = try #require(viewModel.email(for: MailRowKey(folder: "INBOX", serverId: "1")))
+        let forward = try #require(viewModel.startForward(
+            .forward(email), of: email, handoff: handoff,
+            listing: {
+                await gate.wait()
+                return [EmailAttachment(index: 0, name: "a.txt", mimeType: "text/plain", size: 1)]
+            },
+            open: { opened.value = $0 }
+        ))
+        await gate.waitUntilWaiting()
+        return forward
+    }
+
+    @Test func aForwardEndsWhenAnotherAccountIsPairedDuringTheFetch() async throws {
+        let store = try makePairedStore()
+        let viewModel = try makeViewModel(client: mailClient(), store: store)
+        let handoff = ForwardAttachmentHandoff(center: NotificationCenter())
+        let gate = AsyncGate()
+        let opened = Box<ComposeDraft?>(nil)
+        let forward = try await start(viewModel, handoff, gate, opened)
+
+        viewModel.forgetAccount()
+        try pairAccount("u2", in: store)
+        await gate.open()
+        #expect(await forward.value == false)
+        #expect(opened.value == nil)
+        #expect(!handoff.isHoldingAttachments)
+    }
+
+    /// The account is the one from the press, whatever is paired when compose opens.
+    @Test func aForwardIsWrittenAsTheAccountItStartedUnder() async throws {
+        let store = try makePairedStore()
+        let first = try #require(try store.loadActiveAccount())
+        let viewModel = try makeViewModel(client: mailClient(), store: store)
+        let gate = AsyncGate()
+        let opened = Box<ComposeDraft?>(nil)
+        let forward = try await start(viewModel, ForwardAttachmentHandoff(center: NotificationCenter()), gate, opened)
+
+        try pairAccount("u2", in: store)
+        await gate.open()
+        #expect(await forward.value)
+        #expect(opened.value?.account == first)
+    }
+
+    @Test func aReplyIsWrittenAsTheAccountOfItsMailOrNotAtAll() throws {
+        let store = try makePairedStore()
+        let first = try #require(try store.loadActiveAccount())
+        let viewModel = try makeViewModel(client: mailClient(), store: store)
+        #expect(viewModel.owned(ComposeDraft(subject: "Re: Hi", kind: .reply))?.account == first)
+        store.retireCurrentPairing() // it is being left; the next one must not take the draft
+        #expect(viewModel.owned(ComposeDraft(subject: "Re: Hi", kind: .reply)) == nil)
     }
 }
 

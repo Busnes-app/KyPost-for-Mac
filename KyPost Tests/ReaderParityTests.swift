@@ -583,7 +583,7 @@ JVBERg==\r
             let opened = Flag()
             let forward = Task { @MainActor in
                 await runForward(
-                    draftID: UUID(), handoff: handoff,
+                    draftID: UUID(), handoff: handoff, sameAccount: { true },
                     listing: { listed },
                     fetch: { _ in await gate.wait(); return Data("a".utf8) },
                     open: { opened.value = true }
@@ -607,7 +607,7 @@ JVBERg==\r
         let opened = Flag()
         let forward = Task { @MainActor in
             await runForward(
-                draftID: draftID, handoff: handoff,
+                draftID: draftID, handoff: handoff, sameAccount: { true },
                 listing: { await gate.wait(); return listed },
                 fetch: { _ in Data("a".utf8) },
                 open: { opened.value = true }
@@ -626,7 +626,7 @@ JVBERg==\r
         let handoff = ForwardAttachmentHandoff(center: NotificationCenter())
         let draftID = UUID()
         let opened = await runForward(
-            draftID: draftID, handoff: handoff,
+            draftID: draftID, handoff: handoff, sameAccount: { true },
             listing: { nil }, fetch: { _ in nil }, open: {}
         )
         #expect(opened)
@@ -640,7 +640,7 @@ JVBERg==\r
         let opened = Flag()
         let forward = Task { @MainActor in
             await runForward(
-                draftID: UUID(), handoff: handoff,
+                draftID: UUID(), handoff: handoff, sameAccount: { true },
                 listing: { await gate.wait(); return [] },
                 fetch: { _ in nil },
                 open: { opened.value = true }
@@ -826,7 +826,7 @@ JVBERg==\r
 }
 
 /// Holds one waiter until `open()`, so a test can act while work is suspended.
-private actor AsyncGate {
+actor AsyncGate {
     private var waiter: CheckedContinuation<Void, Never>?
     private var isOpen = false
 

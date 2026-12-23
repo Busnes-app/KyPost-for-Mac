@@ -104,6 +104,8 @@ nonisolated protocol EnrollmentReportStore: Sendable {
     func replacePendingReport(ifRevision expected: String, with next: PendingEnrollmentReport?) -> Bool
     /// Compare-and-set, like `replacePendingReport`.
     @discardableResult func clearTeardownReport(ifRevision expected: String) -> Bool
+    /// Marks what is stored now as still to be said, as after a lost acknowledgement.
+    @discardableResult func markReportPending() -> Bool
 }
 
 nonisolated extension EnrollmentVault: EnrollmentReportStore {
@@ -113,6 +115,8 @@ nonisolated extension EnrollmentVault: EnrollmentReportStore {
         guard let header = try storedHeader() else { return nil }
         return EnrollmentRecordSummary(kind: header.kind, acknowledgement: header.acknowledgement)
     }
+
+    func markReportPending() -> Bool { markReportPending(attempts: 0) }
 }
 
 nonisolated struct EnrollmentStateReporter: Sendable {
@@ -135,30 +139,37 @@ nonisolated struct EnrollmentStateReporter: Sendable {
 
     /// One attempt, if a marker asks for one. Returns what was sent, or nil.
     @discardableResult
-    func runIfNeeded() async -> EnrollmentReport? {
+    func runIfNeeded() async -> EnrollmentReport? { await run().sent }
+
+    /// `superseded`: a key was stored while "not enrolled" was on its way. The server
+    /// may have taken that after the setup's own "enrolled", so what is true now has to
+    /// be said once more, after this answer and not before it.
+    func run() async -> (sent: EnrollmentReport?, superseded: Bool) {
         let removal = store.teardownReport
         let tornDown = removal != nil
         let pending = store.pendingReport
-        guard tornDown || pending != nil || refreshCapabilities else { return nil }
+        guard tornDown || pending != nil || refreshCapabilities else { return (nil, false) }
 
         let summary: EnrollmentRecordSummary?
         do {
             summary = try store.recordSummary()
         } catch {
-            return nil
+            return (nil, false)
         }
         guard let report = enrollmentReportFor(summary, tornDown: tornDown) else {
             if let pending { store.replacePendingReport(ifRevision: pending.revision, with: nil) }
-            return nil
+            return (nil, false)
         }
 
         let result = await send(report)
         if let removal, teardownReportSpent(result) { store.clearTeardownReport(ifRevision: removal) }
+        let superseded = report == .notEnrolled && ((try? store.recordSummary()) ?? nil) != nil
+        if superseded { store.markReportPending() } // for the next opening, if it isn't said now
         // Only a pending acknowledgement counts attempts; a teardown report is
         // governed by its own marker above. Every write is conditional on the
         // revision read before sending: a re-enrollment while the request was
         // in flight wrote a newer marker this result says nothing about.
-        guard let pending else { return report }
+        guard let pending else { return (report, superseded) }
         let attempts = pending.attempts + 1
         switch enrollmentReportOutcome(result, attempts: attempts) {
         case .done, .giveUp:
@@ -169,7 +180,7 @@ nonisolated struct EnrollmentStateReporter: Sendable {
                 with: PendingEnrollmentReport(attempts: attempts, revision: pending.revision)
             )
         }
-        return report
+        return (report, superseded)
     }
 }
 
@@ -183,9 +194,9 @@ final class EnrollmentReportTrigger {
     private var inFlight: Task<Void, Never>?
 
     /// Starts a run unless gated or one is already in flight; returns it.
-    /// `again` is called when a removal was marked while the run was under way:
-    /// its own `fire` found this one in flight, and nothing else would report it
-    /// until the app is opened the next time.
+    /// `again` is called when a removal was marked, or a key stored, while the run was
+    /// under way: a `fire` of its own found this one in flight, and nothing else would
+    /// tell the server until the app is opened the next time.
     @discardableResult
     func fire(
         isLocked: Bool,
@@ -199,9 +210,10 @@ final class EnrollmentReportTrigger {
               let reporter = makeReporter() else { return nil }
         let owedBefore = reporter.removalOwed
         let task = Task { [weak self] in
-            await reporter.runIfNeeded()
+            let superseded = await reporter.run().superseded
             self?.inFlight = nil
-            if let owed = reporter.removalOwed, owed != owedBefore { again() }
+            let owed = reporter.removalOwed
+            if superseded || (owed != nil && owed != owedBefore) { again() }
         }
         inFlight = task
         return task
