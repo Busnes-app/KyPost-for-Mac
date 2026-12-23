@@ -7,7 +7,7 @@
 //  which KyPost-Server and the web app write:
 //
 //      0x01 || enc (1120) || HPKE base ciphertext (KEM 0x647A, HKDF-SHA256,
-//      AES-256-GCM), empty AEAD aad
+//      AES-256-GCM), empty AEAD aad unless the caller passes one
 //
 
 import CryptoKit
@@ -55,7 +55,7 @@ nonisolated enum XWingCrypto {
     }
 
     /// nil for a wrong key or info, a changed byte or another format; it never says which.
-    static func open(seed: Data, info: Data, sealed: Data) -> Data? {
+    static func open(seed: Data, info: Data, aad: Data = Data(), sealed: Data) -> Data? {
         guard isLabelled(info), sealed.first == version, sealed.count >= 1 + encBytes + tagBytes,
               let key = privateKey(seed)
         else { return nil }
@@ -63,7 +63,7 @@ nonisolated enum XWingCrypto {
         guard var recipient = try? HPKE.Recipient(
             privateKey: key, ciphersuite: suite, info: info, encapsulatedKey: Data(body.prefix(encBytes))
         ) else { return nil }
-        return try? recipient.open(Data(body.dropFirst(encBytes)))
+        return try? recipient.open(Data(body.dropFirst(encBytes)), authenticating: aad)
     }
 
     private static func privateKey(_ seed: Data) -> KEM.PrivateKey? {

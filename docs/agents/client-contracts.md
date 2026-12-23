@@ -1093,6 +1093,28 @@ Port of KyPost Android's `signon/`; status mapping and texts mirror it.
   directly, so registration, pinning and secret storage stay single-path.
 - macOS has no sign-on: no App Group, no entry, no return handling.
 
+### Krotri Account sign-in, the key handoff (`Domain/SignOn/KeyringHandoff.swift`)
+
+Contract: KyIdentity-server `docs/KEYRING.md` and
+`docs/superpowers/specs/2026-12-22-ios-keyring-signin-design.md` (sections 2 and
+4). Pure functions only; no screen uses them yet.
+
+- `HostedMail` is compiled in: origin, issuer and the `https` callback. No server
+  answer changes it, and no custom scheme is ever registered for this callback.
+- `checkAuthorizeURL` and `parseCallback` match the whole address and refuse a
+  repeated, encoded or badly encoded parameter. A damaged key is a refusal,
+  never "signed in without a key".
+- `isOwn` comes before `open`: only checked values may enter the transcript. The
+  transcript is the HPKE info, after its label, **and** the AAD. It is written by
+  hand because Foundation's encoders escape `/`.
+- `openEnvelope` opens a `keyring/1:` value (`mail-keyring`) with the app key.
+- `KeyringAttempt`'s seed and verifier stay in memory, and `KeyringBinding` holds
+  the spent code and nonce. Never log or store any of them.
+- `KyPost Tests/keyringhandoff-vectors.json` is a verbatim copy of ky-primitives
+  `keyringhandoff/testdata/vectors.json` at `a38f245e4cd778c72e084b91effd54eb1de37f3e`,
+  SHA-256 `8035b95b44420856d686258d7ba9c1c0100feab5ad3677aaae450305233dd41b`.
+  Public test secrets; replace it from there, never by hand.
+
 ### Inbox list actions (`MailRepository.applyAction`, `InboxViewModel`, `Domain/Models/InboxRules.swift`)
 
 - **HTTP 200 from `/api/inbox/actions` is not success.** The relay answers
