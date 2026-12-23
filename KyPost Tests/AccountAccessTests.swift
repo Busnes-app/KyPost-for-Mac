@@ -157,8 +157,10 @@ import Testing
             defaults.removeObject(forKey: AccountAccess.key)
             answer(nil, nil)
             let access = makeAccess()
+            var paused = 0
+            access.onPaused = { paused += 1 }
             refuse(access, reply)
-            #expect(access.pause == pause)
+            #expect(access.pause == pause && paused == 1)
             await access.check()
             #expect(access.pause == pause && makeAccess().pause == pause)
             #expect(erased.value == 0)

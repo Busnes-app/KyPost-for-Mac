@@ -412,26 +412,30 @@ final class AppEnvironment {
         // A pairing whose phone is already recorded for removal was being
         // erased too, even when no marker says so.
         let phoneOwed: Bool
+        let isUnowned: Bool
         do {
+            try graph.wipeStateStore.requireReadable()
             phoneOwed = try graph.phoneRemoval.isOwed(for: graph.securePairingStore.removalRecord())
-        } catch let error as KeychainStorage.KeychainError where error.status == errSecInteractionNotAllowed {
-            // Not unlocked since it started: that says nothing about what is
-            // owed. Nothing opens, nothing is erased; asked again when the app
-            // becomes active.
-            return
+            isUnowned = try await graph.holdsUnownedData(countingKeptStore: false)
         } catch {
+            // Only an answer says that nothing is owed. Nothing opens, nothing
+            // is erased; `PushLifecycle.startupCheck` asks again.
             Log.app.error("Could not check for an unfinished erase: \(error)")
-            phoneOwed = false
+            return
         }
-        let owed = graph.securityWipe.owedErase
+        // Left by a build without the marker: finished as this build would have.
+        let owed = graph.securityWipe.owedErase ?? (isUnowned && !phoneOwed ? .signIn : nil)
         if graph.appLockStore.tripwireBroken || owed == .wipe || (owed == nil && phoneOwed) {
             startupWipeVerdict = .settled(await performSecurityWipe())
         } else if let owed {
             let result = await graph.makeAccountExit()
                 .run(owed, resuming: true).result
             if result != .complete { wipeNotice = result }
+            if result == .complete { graph.userDefaults.set(true, forKey: SingletonGraph.ownersCheckedKey) }
             startupWipeVerdict = .settled(result)
         } else {
+            // A kept store may still hold an earlier account's; then this is not over.
+            if graph.preservedStoreURL == nil { graph.userDefaults.set(true, forKey: SingletonGraph.ownersCheckedKey) }
             startupWipeVerdict = .settled(nil)
         }
     }

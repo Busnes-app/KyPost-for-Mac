@@ -134,7 +134,7 @@ nonisolated enum KeyringHandoff {
             return query["code"] == nil && parts.count == 1 && !error.isEmpty ? .ended(error) : nil
         }
         guard let code = query["code"], !code.isEmpty else { return nil }
-        guard parts.count == 2, !parts[1].isEmpty else { return .code(code, key: nil) }
+        guard parts.count == 2 else { return .code(code, key: nil) }
         guard let key = sealedKey(parts[1]) else { return nil }
         return .code(code, key: key)
     }
@@ -163,6 +163,12 @@ nonisolated enum KeyringHandoff {
             && [binding.orgId, binding.userId].allSatisfy {
                 (1...maxIdBytes).contains($0.utf8.count) && !$0.utf8.contains(0)
             }
+    }
+
+    /// Whether the callback brought a key exactly when one was sent. A key can come without `delivered` (unlocked with
+    /// the Emergency Kit), never without the handoff.
+    static func isComplete(_ key: SealedAppKey?, binding: KeyringBinding, delivered: Bool) -> Bool {
+        key == nil ? !delivered : binding.handoffExpected
     }
 
     /// The 32-byte app key, or nil. Call `isOwn` first: only checked values may enter the transcript.

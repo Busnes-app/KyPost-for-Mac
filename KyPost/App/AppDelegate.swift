@@ -77,8 +77,17 @@ enum PushLifecycle {
         isCheckingAtStartup = true
         Task {
             await AppEnvironment.shared.enforceWipeAtStartupOnce()
+            let isPending = AppEnvironment.shared.startupWipeVerdict == .pending
+            // The Keychain did not answer. The gate stays shut; ask again while the app is in front, and
+            // `onForeground` does when it comes back.
+            if isPending { try? await Task.sleep(for: .seconds(2)) }
             isCheckingAtStartup = false
-            guard AppEnvironment.shared.startupWipeVerdict != .pending else { return }
+            guard !isPending else {
+#if os(iOS)
+                guard UIApplication.shared.applicationState == .active else { return }
+#endif
+                return startupCheck()
+            }
             PhoneRemovalRunner.kick()
 #if os(iOS)
             guard UIApplication.shared.applicationState == .active else { return }
@@ -128,7 +137,13 @@ enum PushLifecycle {
         // Gate the sync side, not just the pixels: nothing runs until the
         // user unlocks (onUnlock re-enters here).
         guard !graph.appLockManager.isLocked else { return }
-        if graph.accountAccess.pause != nil { Task { await graph.accountAccess.check() } }
+        if graph.accountAccess.pause != nil {
+            Task {
+                // What the system showed while the app was suspended.
+                await graph.pushNotificationDispatcher.removeShownMail()
+                await graph.accountAccess.check()
+            }
+        }
         if let token = graph.pushSettingsStore.lastDeviceToken {
             Task {
                 await graph.deviceRegistrationService.reregisterIfPaired(deviceToken: token)

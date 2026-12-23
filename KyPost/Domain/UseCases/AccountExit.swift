@@ -34,9 +34,10 @@ struct AccountExit {
     /// `contactsNote` says which of the contacts could not be removed; that alone does not leave the exit owed,
     /// because only the person can allow it. `.signIn` keeps what only this phone has; without a note of whose it
     /// is, that goes too.
-    func run(_ owed: OwedErase, resuming: Bool = false) async -> (result: WipeResult, contactsNote: String?) {
+    /// `endsAttempts` is false only for the sign-in that runs this itself, before it has anything to lose.
+    func run(_ owed: OwedErase, resuming: Bool = false, endsAttempts: Bool = true) async -> (result: WipeResult, contactsNote: String?) {
         // Before anything waits: a sign-in or pairing in flight must not pair this phone again.
-        AppEnvironment.postSessionReset()
+        if endsAttempts { AppEnvironment.postSessionReset() }
         // Kept contacts must stay known as this account's, so another account is asked before they are uploaded.
         contactSyncRepository?.recordAccountIfUnknown()
         var note: String?
@@ -55,13 +56,13 @@ struct AccountExit {
         teardown.keepsWhatOnlyThisPhoneHas = owed == .signIn && teardown.mailSignatureStore?.keptFor != nil
         var steps = [
             WipeStep("phoneRemoval") {
+                // Before any wait: readable until its step below, but no request of the account uses it any more.
+                securePairingStore.retireCurrentPairing()
                 if let record = Self.removalRecord(securePairingStore) {
                     phoneRemoval.remember(record)
                 } else if !resuming {
                     await deregister()
                 }
-                // Readable until its step below; nothing may use it meanwhile.
-                securePairingStore.retireCurrentPairing()
             },
             WipeStep(Step.account) { [teardown] in
                 guard await teardown.run() else { throw WipeStepFailure("some of the account's data is still here") }

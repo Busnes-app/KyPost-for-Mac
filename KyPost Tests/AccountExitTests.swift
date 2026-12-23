@@ -9,6 +9,7 @@
 
 import Foundation
 import Testing
+import UserNotifications
 @testable import KyPost
 
 @MainActor
@@ -367,6 +368,121 @@ import Testing
         #expect(try environment.graph.securePairingStore.loadPairing()?.sub == "u2")
     }
 
+    // MARK: Data nobody is named for
+
+    /// As an older build left it when it died in an unpair: the pairing and the key gone, no marker, the rest here.
+    private func leftByAnOlderBuild(withMail: Bool = true, withSignature: Bool = true) async throws -> SingletonGraph {
+        let graph = try makeGraph()
+        try await fill(graph)
+        if !withMail { try await graph.emailDAO.forgetAccount() }
+        if withSignature {
+            graph.mailSignatureStore.save(MailSignatureSettings(isOn: true, text: "A"))
+            #expect(graph.recipientPinStore.pin(addresses: ["a@x"], publicKey: TestPgpFixtures.armoredPublic))
+        }
+        try graph.securePairingStore.clear()
+        graph.enrollmentVault.destroy()
+        #expect(graph.securityWipe.owedErase == nil && removals.keys.isEmpty)
+        return graph
+    }
+
+    private func expectNothingOfA(_ graph: SingletonGraph) async throws {
+        #expect(try await graph.emailDAO.getFolder(folder: "INBOX").isEmpty)
+        #expect(graph.mailSignatureStore.signature.isEmpty && graph.recipientPinStore.all().isEmpty)
+        #expect(graph.securityWipe.owedErase == nil)
+    }
+
+    @Test(arguments: [(true, true), (true, false), (false, true)])
+    func dataWithoutAnOwnerGoesAtLaunch(withMail: Bool, withSignature: Bool) async throws {
+        _ = try await leftByAnOlderBuild(withMail: withMail, withSignature: withSignature)
+        let first = try launch()
+        await first.enforceWipeAtStartupOnce()
+        #expect(first.startupWipeVerdict == .settled(.complete))
+        try await expectNothingOfA(first.graph)
+        // The contacts have an owner of their own.
+        #expect(try await first.graph.contactDAO.listAll().count == 1)
+
+        // From then on what is written on an unpaired phone is the person's own.
+        first.graph.mailSignatureStore.save(MailSignatureSettings(isOn: true, text: "mine"))
+        let second = try launch()
+        await second.enforceWipeAtStartupOnce()
+        #expect(second.startupWipeVerdict == .settled(nil) && second.graph.mailSignatureStore.signature == "mine")
+    }
+
+    /// The erase has a marker: one that fails is owed, and the next launch finishes it.
+    @Test func anEraseOfUnownedDataThatFailsIsOwed() async throws {
+        let before = try await leftByAnOlderBuild()
+        try before.enrollmentVault.store(privateKey: Data("k".utf8), identityFingerprint: "AABBCCDDEEFF00112233445566778899AABBCCDD")
+        vaultItems.failRemoves = true
+        let first = try launch()
+        await first.enforceWipeAtStartupOnce()
+        #expect(first.graph.securityWipe.owedErase == .signIn)
+        vaultItems.failRemoves = false
+        let second = try launch()
+        await second.enforceWipeAtStartupOnce()
+        #expect(second.startupWipeVerdict == .settled(.complete))
+        try await expectNothingOfA(second.graph)
+    }
+
+    @Test(arguments: [(true, true), (true, false), (false, true)])
+    func dataWithoutAnOwnerGoesBeforeAnotherPairing(withMail: Bool, withSignature: Bool) async throws {
+        let graph = try await leftByAnOlderBuild(withMail: withMail, withSignature: withSignature)
+        #expect(await pairByLink(graph))
+        try await expectNothingOfA(graph)
+        #expect(try graph.securePairingStore.loadPairing()?.sub == "u2")
+    }
+
+    /// A store that did not open may hold the contacts the person kept: only the next account's arrival ends it.
+    @Test func aStoreThatDidNotOpenIsLeftAtLaunch() async throws {
+        let environment = try launch()
+        environment.graph.preservedStoreURL = FileManager.default.temporaryDirectory.appending(path: "\(UUID().uuidString).store")
+        await environment.enforceWipeAtStartupOnce()
+        #expect(environment.startupWipeVerdict == .settled(nil))
+        #expect(try await environment.graph.holdsUnownedData())
+        #expect(!environment.graph.userDefaults.bool(forKey: SingletonGraph.ownersCheckedKey))
+    }
+
+    // MARK: Notifications
+
+    @Test func anExitTakesTheNotificationsWithIt() async throws {
+        let graph = try makeGraph()
+        try await fill(graph)
+        let removed = Box(0)
+        graph.pushRepository.removeShownNotifications = { removed.mutate { $0 += 1 } }
+        _ = await graph.makeAccountExit().run(removingContacts: false)
+        #expect(removed.value == 1)
+        #expect(graph.pushNotificationDispatcher.presentation(category: PushNotificationDispatcher.mailCategoryId).isEmpty)
+    }
+
+    @Test func aPauseTakesTheMailOffTheScreen() async throws {
+        let graph = try makeGraph()
+        try await fill(graph)
+        let removed = Box<[String]>([])
+        let dispatcher = graph.pushNotificationDispatcher
+        dispatcher.shownNotifications = { [
+            ("mail", PushNotificationDispatcher.mailCategoryId), ("other", ""), ("mfa", PushNotificationDispatcher.mfaCategoryId),
+        ] }
+        dispatcher.removeNotifications = { ids in removed.mutate { $0 += ids } }
+        #expect(dispatcher.presentation(category: PushNotificationDispatcher.mailCategoryId) == .banner)
+        // The graph's own, except that it asks no server.
+        let access = AccountAccess(
+            defaults: graph.userDefaults, phone: { graph.securePairingStore.signedInPhone }, credentials: { nil },
+            transport: { _ in throw URLError(.notConnectedToInternet) }
+        )
+        access.onPaused = graph.accountAccess.onPaused
+        graph.accountAccess = access
+        var request = URLRequest(url: URL(string: HostedMail.current.origin + "/api/mail")!)
+        request.setValue("phone-1", forHTTPHeaderField: "X-Kypost-Device-Id")
+        graph.accountAccess.saw(
+            Data(#"{"code":"session_expired"}"#.utf8),
+            HTTPURLResponse(url: request.url!, statusCode: 401, httpVersion: nil, headerFields: nil)!, for: request
+        )
+        #expect(graph.accountAccess.pause != nil)
+        for _ in 0..<200 where removed.value.isEmpty { try await Task.sleep(for: .milliseconds(2)) }
+        #expect(removed.value == ["mail", "other"])
+        #expect(dispatcher.presentation(category: PushNotificationDispatcher.mailCategoryId).isEmpty)
+        #expect(dispatcher.presentation(category: PushNotificationDispatcher.mfaCategoryId) == [.banner, .sound])
+    }
+
     // MARK: Another account
 
     private func pairByLink(_ graph: SingletonGraph) async -> Bool {
@@ -451,7 +567,11 @@ import Testing
                 securityWipe: graph.securityWipe, phoneRemoval: graph.phoneRemoval, securePairingStore: graph.securePairingStore,
                 desktopSessionStore: graph.desktopSessionStore, teardown: graph.makeAccountTeardown(), contactSyncRepository: nil,
                 // While the pairing can still authenticate it.
-                deregister: { if (try? graph.securePairingStore.loadPairing()) != nil { told.mutate { $0 += 1 } } }
+                deregister: {
+                    // And no longer usable for anything else while this waits.
+                    #expect(((try? graph.securePairingStore.loadActivePairing()) ?? nil) == nil)
+                    if ((try? graph.securePairingStore.loadPairing()) ?? nil) != nil { told.mutate { $0 += 1 } }
+                }
             )
         }
         #expect(await exit().run(removingContacts: false).result == .complete)

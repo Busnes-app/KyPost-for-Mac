@@ -11,6 +11,9 @@
 import Foundation
 import os
 import UserNotifications
+#if os(iOS)
+import UIKit
+#endif
 
 @MainActor
 final class PushNotificationDispatcher: NSObject {
@@ -23,6 +26,14 @@ final class PushNotificationDispatcher: NSObject {
     private let pushRepository: PushRepository
     private let approveMfaChallenge: ApproveMfaChallengeUseCase
     private let pushSettingsStore: PushSettingsStore
+    /// False while access is paused and once the account is left: no mail is shown then, sign-in requests are.
+    private let mayShowMail: () -> Bool
+    private let isSignedInPhone: () -> Bool
+    // The system's side, set by `configure`.
+    var shownNotifications: () async -> [(id: String, category: String)] = { [] }
+    var removeNotifications: ([String]) -> Void = { _ in }
+    var isInFront: () -> Bool = { true }
+    var addNotification: (UNNotificationRequest) async throws -> Void = { _ in }
 
     /// Set by the UI layer to route notification taps.
     var onNavigate: ((NavigationAction) -> Void)?
@@ -30,11 +41,15 @@ final class PushNotificationDispatcher: NSObject {
     init(
         pushRepository: PushRepository,
         approveMfaChallenge: ApproveMfaChallengeUseCase,
-        pushSettingsStore: PushSettingsStore
+        pushSettingsStore: PushSettingsStore,
+        mayShowMail: @escaping () -> Bool = { true },
+        isSignedInPhone: @escaping () -> Bool = { false }
     ) {
         self.pushRepository = pushRepository
         self.approveMfaChallenge = approveMfaChallenge
         self.pushSettingsStore = pushSettingsStore
+        self.mayShowMail = mayShowMail
+        self.isSignedInPhone = isSignedInPhone
     }
 
     // MARK: - Setup
@@ -44,6 +59,27 @@ final class PushNotificationDispatcher: NSObject {
     func configure(center: UNUserNotificationCenter = .current()) {
         center.delegate = self
         center.setNotificationCategories(Self.categories)
+        addNotification = { try await center.add($0) }
+        shownNotifications = {
+            await center.deliveredNotifications().map { ($0.request.identifier, $0.request.content.categoryIdentifier) }
+        }
+        removeNotifications = {
+            center.removeDeliveredNotifications(withIdentifiers: $0)
+            center.removePendingNotificationRequests(withIdentifiers: $0)
+        }
+        pushRepository.removeShownNotifications = {
+            center.removeAllDeliveredNotifications()
+            center.removeAllPendingNotificationRequests()
+        }
+#if os(iOS)
+        isInFront = { UIApplication.shared.applicationState == .active }
+#endif
+    }
+
+    /// Mail only: a sign-in on the web may still wait for its approval.
+    func removeShownMail() async {
+        let mail = await shownNotifications().filter { $0.category != Self.mfaCategoryId }.map(\.id)
+        if !mail.isEmpty { removeNotifications(mail) }
     }
 
     /// Exposed as a pure value (rather than built inline inside `configure`)
@@ -118,6 +154,7 @@ final class PushNotificationDispatcher: NSObject {
         pushSettingsStore.markPushReceived(at: Date())
         switch payload {
         case .mail(let mail):
+            guard mayShowMail() else { return await removeShownMail() }
             // APNs already showed the system banner (aps.alert); record history.
             do {
                 try await pushRepository.recordPushArrival(mail)
@@ -141,21 +178,24 @@ final class PushNotificationDispatcher: NSObject {
     /// still recorded in history and shows once the app is unlocked.
     func presentLocally(
         _ notification: PushNotification,
-        center: UNUserNotificationCenter = .current(),
         redactContent: Bool? = nil
     ) async {
         guard pushSettingsStore.systemNotificationsEnabled else { return }
-        guard !SingletonGraph.shared.securityWipe.blockedByAbandonedWipe else { return }
+        guard mayShowMail(), !SingletonGraph.shared.securityWipe.blockedByAbandonedWipe else { return }
         // Resolve first: inside a suspended grace period the timer never
         // fired, and the deadline is the truth.
-        let redact = redactContent ?? SingletonGraph.shared.appLockManager.resolvePendingLock()
+        let isLocked = redactContent ?? SingletonGraph.shared.appLockManager.resolvePendingLock()
+        // Behind the screen lock nobody can take it back once this phone's sign-in ends.
+        let redact = isLocked || (isSignedInPhone() && !isInFront())
 
         let content = UNMutableNotificationContent()
         content.title = redact
             ? Brand.name
             : notification.senderName
         content.body = redact
-            ? String(localized: "New mail — unlock \(Brand.name) to read it")
+            ? isLocked
+                ? String(localized: "New mail — unlock \(Brand.name) to read it")
+                : String(localized: "New mail — open \(Brand.name) to read it")
             : notification.emailSubject
         content.sound = .default
         content.categoryIdentifier = Self.mailCategoryId
@@ -177,7 +217,9 @@ final class PushNotificationDispatcher: NSObject {
             trigger: nil
         )
         do {
-            try await center.add(request)
+            try await addNotification(request)
+            // Paused, or left, while the system took it.
+            if !mayShowMail() { removeNotifications([request.identifier]) }
         } catch {
             Log.push.error("Failed to present local notification: \(error)")
         }
@@ -257,9 +299,13 @@ extension PushNotificationDispatcher: UNUserNotificationCenterDelegate {
             let date = notification.date
             await MainActor.run { self.pushSettingsStore.markPushReceived(at: date) }
         }
-        return notification.request.content.categoryIdentifier == Self.mfaCategoryId
-            ? [.banner, .sound]
-            : [.banner]
+        let category = notification.request.content.categoryIdentifier
+        return await MainActor.run { self.presentation(category: category) }
+    }
+
+    func presentation(category: String) -> UNNotificationPresentationOptions {
+        if category == Self.mfaCategoryId { return [.banner, .sound] }
+        return mayShowMail() ? [.banner] : []
     }
 
     /// Action buttons and body taps.

@@ -47,6 +47,8 @@ struct SignInCommit {
     let recipientPins: RecipientPinStore
     let isGateOn: () -> Bool
     let exit: () -> AccountExit
+    /// `SingletonGraph.holdsUnownedData`.
+    let holdsUnownedData: () async throws -> Bool
 
     /// Whether a sign-in may replace what is here. An erase still owed, a key without a pairing and an unreadable
     /// Keychain all say no.
@@ -57,6 +59,18 @@ struct SignInCommit {
         case .byLink: return false
         case .signIn(let here): return account == nil || here == account
         }
+    }
+
+    /// Before an attempt: an account's data that nobody is named for goes first, under a marker. False when it may
+    /// still be here, and then nobody signs in.
+    func eraseUnowned() async -> Bool {
+        do {
+            guard try await holdsUnownedData() else { return true }
+        } catch {
+            Log.app.error("Could not check for an earlier account's data: \(error)")
+            return false
+        }
+        return await exit().run(.signIn, resuming: true, endsAttempts: false).result == .complete
     }
 
     /// Right after the exchange, before any other wait: from here a crash removes the new phone. The secret is

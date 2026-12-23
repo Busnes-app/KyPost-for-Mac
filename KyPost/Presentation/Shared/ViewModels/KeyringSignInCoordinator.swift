@@ -141,6 +141,8 @@ final class KeyringSignInCoordinator {
         // From the exchange until it is saved or given up.
         var unsaved: SignedInDevice?
         do {
+            // Before anything of this person can be stored beside it.
+            guard await makeCommit().eraseUnowned() else { throw Stop.message(Self.couldNotErase) }
             let client = makeClient(mail)
             let opened = try await client.start(try live(mine))
             _ = try live(mine)
@@ -162,7 +164,8 @@ final class KeyringSignInCoordinator {
             _ = try await unlocked(mine)
             let binding = try await client.claimBinding(device)
             _ = try await unlocked(mine)
-            guard KeyringHandoff.isOwn(binding, attempt: attempt, code: code, nonce: opened.nonce)
+            guard KeyringHandoff.isOwn(binding, attempt: attempt, code: code, nonce: opened.nonce),
+                  KeyringHandoff.isComplete(sealed, binding: binding, delivered: device.keyDelivered)
             else { throw KeyringSignInError.unfinished }
             let account = SignInAccount(
                 issuer: binding.issuer, orgId: binding.orgId, userId: binding.userId, clientId: binding.clientId
@@ -280,6 +283,9 @@ final class KeyringSignInCoordinator {
         "This phone is set up for another account. Remove it in Settings first, then sign in."
     static let couldNotSave =
         "This phone could not save the sign-in, so it was signed out and its mail was removed. Try again."
+
+    static let couldNotErase =
+        "This phone still has data from an earlier account and could not erase it. Restart the phone and try again."
 
     private static func message(for error: any Error) -> String? {
         switch error {

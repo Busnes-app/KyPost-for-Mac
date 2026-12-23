@@ -44,6 +44,9 @@ final class PhoneRemoval {
     @ObservationIgnored private let origins: Set<String>
     @ObservationIgnored private let transport: HTTPClient.StreamTransport
     @ObservationIgnored private let now: () -> Date
+    @ObservationIgnored private let sleep: (TimeInterval) async throws -> Void
+    @ObservationIgnored private var timer: Task<Void, Never>?
+    @ObservationIgnored private var stopped = false
     @ObservationIgnored private var waits: [String: Wait] = [:]
     @ObservationIgnored private var running: Task<Void, Never>?
     @ObservationIgnored private var askedAgain = false
@@ -57,16 +60,18 @@ final class PhoneRemoval {
         gated: any GatedCredentialStoring,
         origins: Set<String> = [HostedMail.production.origin, HostedMail.staging.origin],
         transport: @escaping HTTPClient.StreamTransport,
-        now: @escaping () -> Date = Date.init
+        now: @escaping () -> Date = Date.init,
+        sleep: @escaping (TimeInterval) async throws -> Void = { try await Task.sleep(for: .seconds($0)) }
     ) {
         self.store = store
         self.gated = gated
         self.origins = origins
         self.transport = transport
         self.now = now
+        self.sleep = sleep
     }
 
-    /// When the earliest wait ends, for the caller's timer; nil when nothing can be sent.
+    /// When the earliest wait ends; nil when nothing can be sent.
     var nextTry: Date? { waits.filter { pending.contains($0.key) }.map(\.value.until).min() }
 
     /// For an erase, after its marker and before it deletes anything. A record that cannot be written never stops
@@ -122,7 +127,7 @@ final class PhoneRemoval {
     }
 
     /// One try for every phone that is due. Call at launch once the startup wipe check has settled, when the app
-    /// becomes active, when `nextTry` comes and, with `networkReturned`, when the network does.
+    /// becomes active and, with `networkReturned`, when the network does. Whoever called, the next try is timed here.
     func run(networkReturned: Bool = false) async {
         if networkReturned { waits = waits.filter { $0.value.fromServer } }
         askedAgain = true
@@ -133,9 +138,29 @@ final class PhoneRemoval {
                 await pass()
             }
             running = nil
+            scheduleNext()
         }
         running = task
         await task.value
+    }
+
+    private func scheduleNext() {
+        timer?.cancel()
+        timer = nil
+        guard !stopped, let next = nextTry else { return }
+        let delay = max(1, next.timeIntervalSince(now()))
+        timer = Task { [weak self, sleep] in
+            guard (try? await sleep(delay)) != nil, !Task.isCancelled else { return }
+            // Not `await self?.run()` on this task: the run's end cancels this timer.
+            Task { await self?.run() }
+        }
+    }
+
+    /// The graph is being replaced; the next one's own instance goes on.
+    func stop() {
+        stopped = true
+        timer?.cancel()
+        timer = nil
     }
 
     private func pass() async {

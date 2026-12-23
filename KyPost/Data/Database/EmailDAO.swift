@@ -332,6 +332,8 @@ actor EmailDAO {
         try modelContext.save()
     }
 
+    func hasAnyRows() throws -> Bool { try modelContext.fetchCount(FetchDescriptor<EmailEntity>()) > 0 }
+
     /// Whether the folder holds any cached row at all.
     func hasRows(folder: String) throws -> Bool {
         var descriptor = FetchDescriptor<EmailEntity>(

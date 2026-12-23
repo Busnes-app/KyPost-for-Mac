@@ -9,6 +9,7 @@
 import Foundation
 import SwiftData
 import Testing
+import UserNotifications
 @testable import KyPost
 
 private struct PullEnvironment {
@@ -919,5 +920,49 @@ private func rfc3339(_ date: Date) -> String {
 
         await scheduler?.pollNow()
         #expect(presented.count == 3, "a completed poll presents nothing twice")
+    }
+}
+
+// MARK: - What may be shown
+
+@MainActor
+@Suite struct ShownNotificationTests {
+    private let mail = PushNotification(
+        seq: 7, messageId: "m-7", senderName: "Ada", emailSubject: "Secret plan", keywords: [], receivedAt: Date(), read: false
+    )
+
+    private func show(mayShow: @escaping () -> Bool, signedIn: Bool, inFront: Bool, isLocked: Bool = false) async throws -> (added: [UNNotificationRequest], removed: [String]) {
+        let env = try makePullEnvironment(client: stubClient())
+        env.settings.systemNotificationsEnabled = true
+        let dispatcher = PushNotificationDispatcher(
+            pushRepository: env.repository,
+            approveMfaChallenge: ApproveMfaChallengeUseCase(
+                client: MfaResponseClient(httpClient: stubClient()), securePairingStore: env.pairingStore
+            ),
+            pushSettingsStore: env.settings, mayShowMail: mayShow, isSignedInPhone: { signedIn }
+        )
+        var added: [UNNotificationRequest] = [], removed: [String] = []
+        dispatcher.addNotification = { added.append($0) }
+        dispatcher.removeNotifications = { removed += $0 }
+        dispatcher.isInFront = { inFront }
+        await dispatcher.presentLocally(mail, redactContent: isLocked)
+        return (added, removed)
+    }
+
+    @Test func aSignedInPhoneShowsNoSenderBehindTheScreenLock() async throws {
+        let behind = try #require(try await show(mayShow: { true }, signedIn: true, inFront: false).added.first).content
+        #expect(behind.title == Brand.name && !behind.body.contains("Secret") && Set(behind.userInfo.keys.map { "\($0)" }) == ["messageId"])
+        #expect(try await show(mayShow: { true }, signedIn: true, inFront: true).added.first?.content.body == "Secret plan")
+        // Paired by QR: as before.
+        #expect(try await show(mayShow: { true }, signedIn: false, inFront: false).added.first?.content.title == "Ada")
+        #expect(try await show(mayShow: { true }, signedIn: false, inFront: true, isLocked: true).added.first?.content.title == Brand.name)
+    }
+
+    @Test func nothingQueuedIsShownDuringAPause() async throws {
+        #expect(try await show(mayShow: { false }, signedIn: true, inFront: true).added.isEmpty)
+        // Paused while the system took it.
+        var asked = 0
+        let late = try await show(mayShow: { asked += 1; return asked == 1 }, signedIn: true, inFront: true)
+        #expect(late.added.count == 1 && late.removed == ["pull-7"])
     }
 }

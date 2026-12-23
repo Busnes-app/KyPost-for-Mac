@@ -3,8 +3,9 @@
 //  KyPost
 //
 //  When `PhoneRemoval` runs: once the startup check has settled, when the app
-//  becomes active, when the network returns and when a wait ends. Not gated on
-//  the app lock: an erased phone still has to tell the server.
+//  becomes active, and when the network returns. `PhoneRemoval` times
+//  its own retries. Not gated on the app lock: an erased phone still has to tell
+//  the server.
 //
 
 import Foundation
@@ -12,23 +13,13 @@ import Network
 
 @MainActor
 enum PhoneRemovalRunner {
-    private static var timer: Task<Void, Never>?
     private static var network: NWPathMonitor?
     private static var wasOnline = true
 
     static func kick(networkReturned: Bool = false) {
         guard AppEnvironment.shared.startupWipeVerdict != .pending, !SingletonGraph.shared.isDemo else { return }
         watchNetwork()
-        Task {
-            let removal = SingletonGraph.shared.phoneRemoval
-            await removal.run(networkReturned: networkReturned)
-            timer?.cancel()
-            guard let next = removal.nextTry else { return }
-            timer = Task {
-                try? await Task.sleep(for: .seconds(max(1, next.timeIntervalSinceNow)))
-                if !Task.isCancelled { kick() }
-            }
-        }
+        Task { await SingletonGraph.shared.phoneRemoval.run(networkReturned: networkReturned) }
     }
 
     private static func watchNetwork() {

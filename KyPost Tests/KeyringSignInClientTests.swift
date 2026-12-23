@@ -45,6 +45,7 @@ struct KeyringSignInClientTests {
         var fields: [String: Any] = [
             "deviceId": "d1", "subscriberId": "s1", "deviceSecret": "secret", "setupToken": "kyp_setup_abc",
             "setupTokenExpiresAt": "2026-12-23T10:05:00Z", "userId": "u", "orgId": "o", "handoffExpected": true,
+            "keyringDelivered": true,
             "expiresAt": "2027-01-06T10:00:00Z", "hardExpiresAt": "2027-01-22T10:00:00Z",
         ]
         for (name, value) in changes { fields[name] = value }
@@ -81,6 +82,7 @@ struct KeyringSignInClientTests {
     @Test func exchangeSendsTheVerifierAndKeepsTheDevice() async throws {
         let got = try await exchange(client(try exchangeReply()))
         var want = device
+        want.keyDelivered = true
         want.hardExpiresAt = try Date("2027-01-22T10:00:00Z", strategy: .iso8601)
         #expect(got == want)
         let (request, body, _) = try sent()
@@ -130,7 +132,7 @@ struct KeyringSignInClientTests {
 
     // MARK: Bad replies
 
-    @Test(arguments: ["deviceId", "subscriberId", "deviceSecret", "setupToken", "hardExpiresAt"])
+    @Test(arguments: ["deviceId", "subscriberId", "deviceSecret", "setupToken", "hardExpiresAt", "keyringDelivered"])
     func anExchangeReplyMustBeWhole(field: String) async throws {
         for value in ["", nil] as [String?] {
             let bad = client(try exchangeReply([field: value]))

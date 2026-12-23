@@ -78,6 +78,13 @@ final class RecipientPinStore: @unchecked Sendable, SignerKeyHistory {
         address.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
     }
 
+    /// Any pin or first-seen signer, readable or not.
+    var holdsAnything: Bool {
+        lock.lock(); defer { lock.unlock() }
+        if hostileLocation.enabled { return !memoryPins.isEmpty || !memoryHistory.isEmpty }
+        return loadLocked()?.isEmpty != true || defaults.data(forKey: Self.historyKey) != nil
+    }
+
     func pin(for address: String) -> RecipientPin? {
         all()[Self.normalized(address)]
     }

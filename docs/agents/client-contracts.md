@@ -1125,11 +1125,16 @@ staging build alone until hosted Mail has passed its end-to-end tests there.
 - `HostedMail` is compiled in: origin, issuer and the `https` callback. No server
   answer changes it, and no custom scheme is ever registered for this callback.
 - `checkAuthorizeURL` and `parseCallback` match the whole address and refuse a
-  repeated, encoded or badly encoded parameter. A damaged key is a refusal,
-  never "signed in without a key".
+  repeated, encoded or badly encoded parameter. A damaged key, or an empty `#`, is a
+  refusal, never "signed in without a key".
 - `isOwn` comes before `open`: only checked values may enter the transcript. The
   transcript is the HPKE info, after its label, **and** the AAD. It is written by
   hand because Foundation's encoders escape `/`.
+- `isComplete` decides whether a callback without a key is one. `keyringDelivered` in the
+  exchange's reply is KyIdentity's record that it handed a key over: then a missing one
+  fails the sign-in. The binding's `handoff_expected` is true for every member and says
+  only that a key may come; a key without it is refused. A key can come without
+  `keyringDelivered` (unlocked with the Emergency Kit).
 - `openEnvelope` opens a `keyring/1:` value (`mail-keyring`) with the app key.
 - `KeyringAttempt`'s seed and verifier stay in memory, and `KeyringBinding` holds
   the spent code and nonce. Never log or store any of them.
@@ -1179,7 +1184,7 @@ staging build alone until hosted Mail has passed its end-to-end tests there.
   `HTTPClient` and acts on `code`, never the status or text (KyPost-Server
   `docs/CLIENTS-AND-PUSH.md`). `session_expired`, `device_revoked` and `org_not_active` pause
   at once; a `401` without a code only asks. The pause names its phone, outlives a relaunch,
-  hides mail and stops every request but `native/deregister` and `/api/mfa/`. The check asks
+  hides mail, takes mail notifications off the screen and stops every request but `native/deregister` and `/api/mfa/`. The check asks
   two routes past the client: both `device_revoked` erase
   (`AppEnvironment.eraseRemovedAccount`), both recognised lift, and a changed or locked
   credential ends it. **Nothing else deletes anything** (owner decision, 22 December 2026).

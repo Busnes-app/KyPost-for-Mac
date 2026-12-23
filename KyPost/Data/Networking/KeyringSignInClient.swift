@@ -20,6 +20,8 @@ nonisolated struct SignedInDevice: Equatable, Sendable, CustomStringConvertible,
     var setupToken: String
     /// The server refuses the device from then on, whatever it does.
     var hardExpiresAt: Date
+    /// KyIdentity's own record, from the ID token, that its page handed over a key. The page never says it itself.
+    var keyDelivered = false
 
     var auth: RelayAuth { RelayAuth(deviceId: deviceId, deviceSecret: deviceSecret) }
     var description: String { "SignedInDevice(redacted)" }
@@ -91,6 +93,7 @@ nonisolated struct KeyringSignInClient: Sendable {
             var deviceSecret: String
             var setupToken: String
             var hardExpiresAt: Date
+            var keyringDelivered: Bool
         }
         let reply: Reply = try await post("/api/auth/native/oidc/exchange", body: [
             "platform": "ios", "code": code, "state": state, "code_verifier": attempt.codeVerifier,
@@ -102,7 +105,8 @@ nonisolated struct KeyringSignInClient: Sendable {
         else { throw KeyringSignInError.unfinished }
         return SignedInDevice(
             deviceId: reply.deviceId, subscriberId: reply.subscriberId, deviceSecret: reply.deviceSecret,
-            setupToken: reply.setupToken, hardExpiresAt: reply.hardExpiresAt
+            setupToken: reply.setupToken, hardExpiresAt: reply.hardExpiresAt,
+            keyDelivered: reply.keyringDelivered
         )
     }
 

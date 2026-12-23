@@ -79,7 +79,7 @@ contract.
 under an in-memory session, enrollment vault,
 session and pending reports; `PgpSendService`'s cached bootstrap (custody
 and the addresses replies leave out; a load in flight is voided); notification
-history and pull cursor; recipient pins; mail signature; cached mail and cursors; the relay responses and cookies
+history, pull cursor and every notification still on screen; recipient pins; mail signature; cached mail and cursors; the relay responses and cookies
 an older build's `.default` relay session left in `URLCache.shared` and
 `HTTPCookieStorage.shared`; the inbox's held actions and rows).
 An unpair runs it through `AccountExit` (below), and a
@@ -96,15 +96,16 @@ encryption key the vault cannot erase (`destroyReportingFailures`) is a failed
 step. An unpair has already dropped the pairing by then, so the next pairing
 asks `DeviceRegistrationService.previousKeyRemains`
 (`EnrollmentVault.mayHoldKey`: a record, a device key, or a `destroy` that did
-not finish; an unreadable Keychain counts as yes) and runs the teardown first.
+not finish; an unreadable Keychain counts as yes, and so does data without an owner,
+below) and runs the teardown first.
 Another account's pairing is then saved only through `whileNoKeyRemains`, which
 checks and saves in one step under the vault's lock: an enrollment that began
 behind the teardown has either stored its key, which stops the pairing, or
 finds the new pairing and writes nothing.
 
 **An unpair is `AccountExit`, under the wipe's marker.** Order: raise the
-epoch (`postSessionReset`), marker, removal record (or the best-effort
-deregister of a phone paired by link), retire the pairing, `AccountTeardown`,
+epoch (`postSessionReset`), marker, retire the pairing before any network wait,
+removal record (or the best-effort deregister of a phone paired by link), `AccountTeardown`,
 then the pairing, then the contacts if chosen. Mail goes before the pairing:
 without a marker, a removal record that matches the pairing is all that says
 an erase is owed. Contacts the person must allow the app to remove are a note,
@@ -112,6 +113,15 @@ not a failed step. A replacement (`SingletonGraph.replaceAccount`) uses the same
 marker, and deletes the old pairing itself only when it was a sign-in. While an
 erase is owed, pairing another account runs the teardown first
 (`previousKeyRemains`), or the next launch would run it over the new account.
+
+**Data without an owner is erased, never adopted.** Builds before the marker cleared
+the pairing first, so an unpair that was cut off left mail, a signature and pins that
+name nobody. `SingletonGraph.holdsUnownedData` finds them, and the exit runs under
+`OwedErase.signIn` at launch, before a sign-in starts (`SignInCommit.eraseUnowned`) and
+before a pairing (`previousKeyRemains`). A signature or pins alone count only until
+`account.ownersChecked` is set: later ones were written by the person using the
+unpaired device. A store that would not open is left at launch, because it may hold
+contacts the person kept, and goes before the next account.
 
 **A phone the server removed** (`eraseRemovedAccount`, called only by `AccountAccess`)
 runs the same exit with the contacts, then rebuilds the graph so every open screen,
@@ -201,13 +211,15 @@ intact and the wipe landed a few hundred milliseconds later.
   marker, a removal record for the phone whose pairing is still here
   (`PhoneRemoval.isOwed`) is a full wipe; a record for any other phone erases
   nothing.
-- **A closed Keychain is not an answer.** The verdict stays pending, nothing opens
-  or is erased, and the next foreground asks again.
+- **An unreadable Keychain is not an answer,** whatever the error. The verdict stays
+  pending, nothing opens or is erased, and it is asked again every two seconds in
+  front and at the next foreground.
 - **Nothing works before it settles.** `onForeground` waits for it, and pushes,
   background pulls, wake polls and an MFA deny ask `AppEnvironment.mayWork()`. A
   new entry point outside the main window does too.
-- `PhoneRemovalRunner` runs `PhoneRemoval` after it, on activation, when the
-  network returns and when a wait ends. It is not gated on the app lock.
+- `PhoneRemovalRunner` runs `PhoneRemoval` after it, on activation and when the
+  network returns. `PhoneRemoval` times its own retries after every run, whoever
+  started it. Neither is gated on the app lock.
 - `AppEnvironment.performSecurityWipe` reads the pairing **before** the steps
   run (the `pairing` step deletes what the deregister authenticates with; a
   signed-in phone gets its removal record as the first step instead),
@@ -326,6 +338,13 @@ and `PullHeartbeatPolicy.decide` says whether a tick touches the network:
   `DeviceRegistrationService.reconcileExistingPairingPushes` records its
   delivered banners regardless of the stamp, so the next heartbeat does not
   re-alert them.
+- **No mail is shown while access is paused or once the account is left**
+  (`PushNotificationDispatcher.mayShowMail`): a pause removes delivered mail
+  notifications, an exit removes all of them, and one still queued is not added.
+  Sign-in requests go on during a pause. A signed-in phone's local mail banner names
+  no sender or subject unless the app is in front. The system shows an APNs banner
+  itself, as the server wrote it; the server stops sending those when it ends the
+  sign-in.
 - `lastPushReceivedAt` only moves forward and is fed by every handled APNs
   payload, `willPresent`, and the newest `UNPushNotificationTrigger` banner
   still in Notification Center — the server sends alert pushes, which do not
@@ -333,8 +352,8 @@ and `PullHeartbeatPolicy.decide` says whether a tick touches the network:
   records those banners' mail into history
   (`PushRepository.reconcileDeliveredPushes`) before pulling, so the heartbeat
   does not alert them a second time — only banners inside the heartbeat
-  window and dated after `lastRegisteredAt`, since unpair leaves Notification
-  Center alone. A reconcile run is pinned to the session it started under and
+  window and dated after `lastRegisteredAt`, since a push still on its way at an
+  unpair is shown after it. A reconcile run is pinned to the session it started under and
   stops when unpair moves it on.
 - A heartbeat (and a first pull, cursor 0) drops entries queued more than 6 h
   ago while still advancing the cursor past them; a months-stale cursor would

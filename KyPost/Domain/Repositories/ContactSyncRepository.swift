@@ -294,7 +294,7 @@ final class ContactSyncRepository {
     /// - Parameter afterTooOld: this pass is the re-pull a `tooOld` answer
     ///   asked for; a second `tooOld` is not retried again.
     private func performSync(afterTooOld: Bool = false) async throws -> ContactSyncSummary {
-        guard let pairing = try securePairingStore.loadPairing() else {
+        guard let pairing = try securePairingStore.loadActivePairing() else {
             throw ContactSyncError.notPaired
         }
         try await checkAccount(of: pairing)
@@ -659,7 +659,7 @@ final class ContactSyncRepository {
     /// Single-purpose on purpose: the merges arrive through the normal sync
     /// delta, so the caller runs `sync()` afterwards to pick them up.
     func dedupe() async throws -> ContactDedupeReport {
-        guard let pairing = try securePairingStore.loadPairing() else {
+        guard let pairing = try securePairingStore.loadActivePairing() else {
             throw ContactSyncError.notPaired
         }
         return try await client.dedupe(

@@ -75,11 +75,11 @@ final class DeviceRegistrationService {
     /// Returns false when a step failed: the new pairing is then not stored.
     var onAccountReplaced: (@MainActor () async -> Bool)?
 
-    /// Whether an account that was unpaired may have left its encryption key
-    /// here, any part of it. The unpair already dropped its pairing, so this
+    /// Whether an account that was unpaired may have left its encryption key,
+    /// or any other data nobody is named for, here. The unpair already dropped its pairing, so this
     /// is the only sign that `onAccountReplaced` has to run again before
-    /// anyone is paired. Wired by SingletonGraph to the vault.
-    var previousKeyRemains: () -> Bool = { false }
+    /// anyone is paired.
+    var previousKeyRemains: () async -> Bool = { false }
 
     /// Stores another account's pairing with `save`, but only while no key is
     /// left here, and as one step with that check. Returns false, with nothing
@@ -526,6 +526,10 @@ final class DeviceRegistrationService {
         String(localized: "\(host) presented a different certificate from the one this device pinned. If the server's certificate was renewed, open a new pairing link from your \(Brand.name) web page (Settings → Security → Devices); if it carries no certificate pin, remove the pairing in Settings → Connection first, then pair again. Otherwise the connection may be intercepted. Nothing was sent.")
     }
 
+    private var isUnpaired: Bool {
+        do { return try securePairingStore.loadAccount() == nil } catch { return false }
+    }
+
     /// Persists a successful registration. `pin` is the pin a pairing held
     /// its connection to; nil for re-registration, which keeps the stored pin
     /// for the same host and never captures one.
@@ -567,7 +571,8 @@ final class DeviceRegistrationService {
         let isExistingPairingWithoutStamp = isSameAccount && pushSettingsStore.lastRegisteredAt == nil
         let replacesAccount: Bool = switch previous {
         case .success(let account?): account.sub != params.sub || account.srv != params.srv
-        case .success(nil): previousKeyRemains()
+        // Asked again after the wait: a sign-in may have been saved meanwhile.
+        case .success(nil): await previousKeyRemains() || !isUnpaired
         case .failure: true
         }
         // Stored only once the previous account is gone: a pairing saved

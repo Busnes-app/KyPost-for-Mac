@@ -221,7 +221,7 @@ struct KeyringHandoffTests {
 
     @Test func theCallbackIsRead() throws {
         #expect(try parse(good) == .code("a+b", key: nil))
-        #expect(try parse(good + "#") == .code("a+b", key: nil))
+        #expect(try parse(good + "#") == nil)
         let key = SealedAppKey(packet: bytes(vectors.handoff_xwing[0].sealed), keyVersion: 1, keyringVersion: Self.version)
         #expect(try parse(good + "#" + fragment()) == .code("a+b", key: key))
         #expect(try parse(front + "error=login_required&state=the-state") == .ended("login_required"))

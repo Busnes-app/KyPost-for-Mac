@@ -59,6 +59,8 @@ final class AccountAccess {
     private let transport: HTTPClient.Transport
     private let now: () -> Date
     @ObservationIgnored var erase: () async -> Void = {}
+    /// Mail already on the lock screen is mail shown.
+    @ObservationIgnored var onPaused: () -> Void = {}
     @ObservationIgnored var onLifted: () -> Void = {}
 
     init(
@@ -87,6 +89,7 @@ final class AccountAccess {
         if next != nil, self.pause == nil { EnrollmentSession.shared.clear() }
         stored = next
         defaults.set(next.flatMap { try? JSONEncoder().encode($0) }, forKey: Self.key)
+        if next != nil { onPaused() }
     }
 
     // MARK: The client's requests

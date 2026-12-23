@@ -146,6 +146,34 @@ struct PhoneRemovalTests {
         #expect(sent.value.count == 9)
     }
 
+    /// Whoever ran the first try, the next one comes by itself, until the server has heard it.
+    @Test func theNextTryIsTimedAfterEveryRun() async throws {
+        try store.save(record())
+        answers.value = [Reply(nil), Reply(nil), Reply(200, #"{"ok":true}"#)]
+        let slept = Box<[TimeInterval]>([])
+        let removal = PhoneRemoval(store: store, gated: gated, transport: { [sent, answers] request, _ in
+            sent.mutate { $0.append(request) }
+            let reply = answers.value[0]
+            answers.mutate { if $0.count > 1 { $0.removeFirst() } }
+            guard let status = reply.status else { throw URLError(.notConnectedToInternet) }
+            return (Data(reply.body.utf8), HTTPURLResponse(url: request.url!, statusCode: status, httpVersion: nil, headerFields: nil)!)
+        }, now: { [clock] in clock.value }, sleep: { [clock] seconds in
+            slept.mutate { $0.append(seconds) }
+            clock.mutate { $0 += seconds }
+        })
+        await removal.run()
+        for _ in 0..<500 where !items.keys.isEmpty { try await Task.sleep(for: .milliseconds(2)) }
+        #expect(items.keys.isEmpty && slept.value == [30, 60] && sent.value.count == 3)
+
+        // A replaced graph's instance stops.
+        try store.save(record("d2"))
+        answers.value = [Reply(nil)]
+        removal.stop()
+        await removal.run()
+        try await Task.sleep(for: .milliseconds(20))
+        #expect(slept.value.count == 2 && removal.nextTry != nil)
+    }
+
     @Test func nothingIsSentBeforeItsTime() async throws {
         try store.save(record())
         answers.value = [Reply(nil)]

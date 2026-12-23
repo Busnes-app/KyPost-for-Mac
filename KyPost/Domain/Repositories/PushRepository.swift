@@ -22,6 +22,10 @@ final class PushRepository {
     /// the relay when the pairing is removed leaves nothing behind.
     private(set) var session = 0
 
+    /// Takes every notification of the account off the screen. Set at launch
+    /// (`PushNotificationDispatcher.configure`); nothing in tests.
+    var removeShownNotifications: () -> Void = {}
+
     /// Whether work started under `session` may still write or present.
     func isCurrent(session: Int) -> Bool { session == self.session }
 
@@ -96,6 +100,7 @@ final class PushRepository {
         await dao.invalidateSession(to: session)
         cursorStore.reset()
         pushSettingsStore.clearHeartbeatState()
+        removeShownNotifications()
         try await dao.deleteAll()
     }
 
@@ -107,9 +112,9 @@ final class PushRepository {
     ///
     /// Only banners inside the heartbeat window are recorded — nothing older
     /// can be pulled again, so nothing older is needed. Banners older than
-    /// the current pairing's registration are skipped as well: unpair leaves
-    /// Notification Center alone, and a previous pairing's mail does not
-    /// belong in this one's history. `includingBeforeRegistration` lifts that
+    /// the current pairing's registration are skipped as well: a push still
+    /// on its way at an unpair is shown after it, and a previous pairing's mail
+    /// does not belong in this one's history. `includingBeforeRegistration` lifts that
     /// second bound for a pairing that existed before `lastRegisteredAt` was
     /// recorded (`DeviceRegistrationService`), whose banners are its own.
     ///

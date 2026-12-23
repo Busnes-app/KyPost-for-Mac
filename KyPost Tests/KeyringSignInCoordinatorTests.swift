@@ -33,6 +33,9 @@ import Testing
         var user = "usr-1"
         var bindingUser: String?
         var sendsKey = true
+        /// What the server says about it, when not the truth.
+        var delivered: Bool?
+        var expectsHandoff = true
         var damagesKey = false
         var device = "new"
         var wrapped = Data()
@@ -78,7 +81,7 @@ import Testing
             case .exchange:
                 return json([
                     "deviceId": now, "subscriberId": "sub-\(user)", "deviceSecret": "s-\(now)", "setupToken": "kyp_setup_x",
-                    "hardExpiresAt": "2036-01-01T00:00:00Z",
+                    "hardExpiresAt": "2036-01-01T00:00:00Z", "keyringDelivered": delivered ?? sendsKey,
                 ])
             case .binding: return json(binding(bindingUser ?? user))
             case .keys:
@@ -92,7 +95,7 @@ import Testing
 
         private func binding(_ user: String) -> [String: Any] {
             [
-                "handoff_expected": true, "issuer": mail.issuer, "org_id": "org-1", "user_id": user, "client_id": "kypost",
+                "handoff_expected": expectsHandoff, "issuer": mail.issuer, "org_id": "org-1", "user_id": user, "client_id": "kypost",
                 "redirect_uri": mail.redirectURI, "code": "code-1", "nonce": "no", "keyring_pk": publicKey,
             ]
         }
@@ -342,6 +345,51 @@ import Testing
         server.before[.binding] = { server.bindingUser = "" }
         await signIn()
         expectNothingSaved(KeyringSignInError.unfinished.message)
+    }
+
+    /// An older build died in an unpair: person A's mail and signature are here, and nothing says whose they are.
+    @Test func whatNobodyIsNamedForGoesBeforeAnyoneSignsIn() async throws {
+        graph.mailSignatureStore.save(MailSignatureSettings(isOn: true, text: "A"))
+        #expect(graph.recipientPinStore.pin(addresses: ["a@x"], publicKey: TestPgpFixtures.armoredPublic))
+        try await graph.emailDAO.replaceFolderSnapshot(folder: "INBOX", emails: [Email(
+            serverId: "m1", folder: "INBOX", senderName: "A", senderEmail: "a@x", subject: "s", body: "b",
+            keywords: [], receivedAt: Date(), read: false, starred: false
+        )])
+        await signIn()
+        #expect(coordinator.outcome == .signedIn && phone == "new")
+        #expect(try await graph.emailDAO.getFolder(folder: "INBOX").isEmpty)
+        #expect(graph.mailSignatureStore.signature.isEmpty && graph.recipientPinStore.all().isEmpty)
+    }
+
+    @Test func nobodySignsInBesideWhatCouldNotBeErased() async throws {
+        coordinator.start()
+        // Whether there is anything cannot be read.
+        keychain.failReads = true
+        await settle()
+        keychain.failReads = false
+        #expect(coordinator.status == KeyringSignInCoordinator.couldNotErase && phone == nil && server.seen.isEmpty)
+    }
+
+    /// A key that was sent and did not arrive is not "no key", and one nobody handed over is not a key.
+    @Test func aKeyThatWentMissingEndsIt() async throws {
+        server.sendsKey = false
+        server.delivered = true
+        await signIn()
+        expectNothingSaved(KeyringSignInError.unfinished.message)
+        #expect(server.gone == ["new": "s-new"])
+
+        server.sendsKey = true
+        server.expectsHandoff = false
+        await signIn()
+        expectNothingSaved(KeyringSignInError.unfinished.message)
+    }
+
+    /// Unlocked with the Emergency Kit: KyIdentity does not count that as delivered.
+    @Test func aKeyFromTheEmergencyKitIsAccepted() async throws {
+        server.delivered = false
+        await signIn()
+        #expect(coordinator.outcome == .signedIn)
+        #expect(try storedKeys()?.appKey == server.appKey)
     }
 
     @Test func aForeignCallbackIsNotExchanged() async throws {

@@ -107,6 +107,8 @@ actor PushNotificationDAO {
         if changed { try modelContext.save() }
     }
 
+    func hasAnyRows() throws -> Bool { try modelContext.fetchCount(FetchDescriptor<PushNotificationEntity>()) > 0 }
+
     /// Unpair: history belongs to the account the pairing was for.
     func deleteAll() throws {
         try modelContext.delete(model: PushNotificationEntity.self)

@@ -98,7 +98,8 @@ import Testing
 
     /// A graph in the state `before` names, unlocked.
     private func prepare(_ before: Before, account: SignInAccount? = account) async throws -> SingletonGraph {
-        write(Disk(keychain: [:], vault: [:], removals: [:], gated: [:], defaults: [:]))
+        // This build has started here before, so a signature on an unpaired phone is the person's own.
+        write(Disk(keychain: [:], vault: [:], removals: [:], gated: [:], defaults: [SingletonGraph.ownersCheckedKey: true]))
         sent.value = [:]
         let graph = try makeGraph()
         guard before != .empty else { return graph }
@@ -201,7 +202,7 @@ import Testing
         for (index, disk) in disks.enumerated() {
             let label: Comment = "after write \(index + 1) of \(disks.count)"
             write(disk)
-            try await fillMail()
+            if before != .empty { try await fillMail() }
             let (stands, told) = try await relaunch(label)
             #expect(isKept(try makeGraph()), label)
             guard let stands else { continue }
@@ -214,8 +215,7 @@ import Testing
             }
             // Mail stays exactly while the account does.
             let kept = try await mail.getFolder(folder: "INBOX")
-            if stands != .clean { #expect(kept.count == 1, label) }
-            if stands == .clean, before != .empty { #expect(kept.isEmpty, label) }
+            #expect(kept.count == (stands == .clean || before == .empty ? 0 : 1), label)
         }
         #expect(seen == (before == .empty ? [.clean, .new] : [.old, .clean, .new]))
     }
@@ -393,10 +393,10 @@ import Testing
 
         // Paired by QR instead: that erases it first.
         let byLink = try await stoppedHalfway()
-        #expect(byLink.deviceRegistrationService.previousKeyRemains())
+        #expect(await byLink.deviceRegistrationService.previousKeyRemains())
         #expect(await byLink.deviceRegistrationService.onAccountReplaced?() == true)
         #expect(byLink.mailSignatureStore.signature.isEmpty && byLink.recipientPinStore.all().isEmpty)
-        #expect(!byLink.deviceRegistrationService.previousKeyRemains())
+        #expect(await !byLink.deviceRegistrationService.previousKeyRemains())
     }
 
     @Test func whatNobodyIsNamedForGoes() async throws {
@@ -406,6 +406,46 @@ import Testing
         _ = try await relaunch("no owner")
         let after = try makeGraph()
         #expect(after.mailSignatureStore.signature.isEmpty && after.recipientPinStore.all().isEmpty)
+    }
+
+    /// Any error, not only a Keychain that is not open yet, leaves everything closed until it answers.
+    @Test(arguments: [errSecInteractionNotAllowed, errSecIO, errSecAuthFailed], [false, true])
+    func anUnreadableKeychainNeverSaysNothingIsOwed(status: OSStatus, onlyTheRecords: Bool) async throws {
+        let before = try await prepare(.signedIn)
+        before.phoneRemoval.remember(try #require(try before.securePairingStore.removalRecord()))
+        let environment = AppEnvironment(graph: try makeGraph())
+        environment.makeWipeSteps = { _ in [] }
+        let environmentGraph = environment.graph
+        environment.makeGraphAfterWipe = { environmentGraph }
+        let store = onlyTheRecords ? removals : keychain
+        store.readStatus = status
+        store.failReads = true
+        for _ in 0..<2 {
+            await environment.enforceWipeAtStartupOnce()
+            #expect(environment.startupWipeVerdict == .pending)
+            #expect(await !environment.mayWork())
+        }
+        store.failReads = false
+        #expect(await environment.mayWork())
+        #expect(environment.startupWipeVerdict == .settled(.complete))
+    }
+
+    /// The marker's copy in the defaults is lost and the one in the Keychain does not answer.
+    @Test func anUnreadableMarkerIsNotNoMarker() async throws {
+        let before = try await prepare(.signedIn)
+        before.wipeStateStore.begin(hostileLocationEnabled: false, owed: .unpair)
+        let marker = "wipe.inProgress"
+        defaults.removeObject(forKey: marker)
+        keychain.failReadsOf = [marker]
+        let environment = AppEnvironment(graph: try makeGraph())
+        environment.makeWipeSteps = { _ in [] }
+        let graph = environment.graph
+        environment.makeGraphAfterWipe = { graph }
+        await environment.enforceWipeAtStartupOnce()
+        #expect(environment.startupWipeVerdict == .pending)
+        keychain.failReadsOf = []
+        #expect(await environment.mayWork())
+        #expect(environment.startupWipeVerdict == .settled(.complete))
     }
 
     @Test func anEndedAttemptChangesNothing() async throws {

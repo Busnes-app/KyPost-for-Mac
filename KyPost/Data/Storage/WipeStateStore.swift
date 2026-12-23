@@ -68,6 +68,12 @@ nonisolated final class WipeStateStore: Sendable {
             || keychainFlag(Key.inProgress) || keychainFlag(Key.abandoned)
     }
 
+    /// Throws when the Keychain copy of the marker cannot be read. `inProgress` then answers from the defaults alone,
+    /// which is not enough to say that nothing is owed.
+    func requireReadable() throws {
+        for key in [Key.inProgress, Key.abandoned] { _ = try keychain?.string(forKey: key) }
+    }
+
     /// A full wipe unless both copies name the same smaller erase: a missing, damaged or changed one never
     /// erases less than was asked.
     var owed: OwedErase {

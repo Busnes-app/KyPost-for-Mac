@@ -83,6 +83,9 @@ final class SingletonGraph {
             guard let self, AppEnvironment.shared.graph === self else { return }
             await AppEnvironment.shared.eraseRemovedAccount()
         }
+        access.onPaused = { [weak self] in
+            Task { await self?.pushNotificationDispatcher.removeShownMail() }
+        }
         access.onLifted = { NotificationCenter.default.post(name: .kyPostPaired, object: nil) }
         return access
     }()
@@ -406,8 +409,9 @@ final class SingletonGraph {
         // An erase still owed would run at the next launch, over the new account: finish it first.
         service.previousKeyRemains = { [weak self] in
             guard let self else { return true }
-            // So does what a sign-in that stopped halfway kept for its person.
-            return enrollmentVault.mayHoldKey || securityWipe.owedErase != nil || mailSignatureStore.keptFor != nil
+            // So does what a sign-in that stopped halfway kept for its person, and data nobody is named for.
+            if enrollmentVault.mayHoldKey || securityWipe.owedErase != nil || mailSignatureStore.keptFor != nil { return true }
+            return (try? await holdsUnownedData()) ?? true
         }
         service.whileNoKeyRemains = { [weak self] save in
             try self?.enrollmentVault.whileNoKeyRemains(save) ?? false
@@ -420,7 +424,12 @@ final class SingletonGraph {
     lazy var pushNotificationDispatcher = PushNotificationDispatcher(
         pushRepository: pushRepository,
         approveMfaChallenge: approveMfaChallengeUseCase,
-        pushSettingsStore: pushSettingsStore
+        pushSettingsStore: pushSettingsStore,
+        mayShowMail: { [weak self] in
+            guard let self, accountAccess.pause == nil else { return false }
+            return ((try? securePairingStore.loadActiveAccount()) ?? nil) != nil
+        },
+        isSignedInPhone: { [securePairingStore] in securePairingStore.signedInPhone != nil }
     )
     lazy var pullPollingScheduler: PullPollingScheduler = {
         let dispatcher = pushNotificationDispatcher
@@ -512,8 +521,29 @@ final class SingletonGraph {
             signature: mailSignatureStore,
             recipientPins: recipientPinStore,
             isGateOn: { [credentialGateService] in credentialGateService.isEnabled },
-            exit: makeAccountExit
+            exit: makeAccountExit,
+            holdsUnownedData: { [weak self] in try await self?.holdsUnownedData() ?? true }
         )
+    }
+
+    /// Set once this build has seen to what an earlier one left. Every erase of this build has a marker, so from then
+    /// on a signature or a verified key on an unpaired device was put there by the person using it.
+    static let ownersCheckedKey = "account.ownersChecked"
+
+    /// Whether an account's data is here with no pairing to say whose it is. An older build's unpair cleared the pairing
+    /// first and had no marker, so one that was cut off left this. Not the contacts: they have an owner of their own
+    /// (`ContactSyncRepository`), and what `MailSignatureStore.keptFor` names waits for that person.
+    /// Throws when the Keychain does not answer; a store that cannot be read counts as data. The launch check passes
+    /// `countingKeptStore: false`: a store it could not open may hold the contacts the person kept, so that one goes
+    /// only when somebody is about to be paired or signed in.
+    func holdsUnownedData(countingKeptStore: Bool = true) async throws -> Bool {
+        guard !isDemo, try securePairingStore.storedSignIn() == .none else { return false }
+        // A store this session could not open would come back under the next account.
+        if countingKeptStore && preservedStoreURL != nil || enrollmentVault.mayHoldKey { return true }
+        if (try? await emailDAO.hasAnyRows()) ?? true { return true }
+        if (try? await pushNotificationDAO.hasAnyRows()) ?? true { return true }
+        guard !userDefaults.bool(forKey: Self.ownersCheckedKey), mailSignatureStore.keptFor == nil else { return false }
+        return !mailSignatureStore.signature.isEmpty || recipientPinStore.holdsAnything
     }
 
     /// The teardown before another account's pairing is saved over this one, under the marker an unpair uses. A
@@ -550,6 +580,7 @@ final class SingletonGraph {
         pullPollingScheduler.shutdown()
         systemContactsChangeMonitor.stop()
         inboxViewModel.stopAutoRefresh()
+        phoneRemoval.stop()
         // A pending grace-period lock owns a timer; a superseded graph's must
         // not fire into the replacement's session.
         appLockManager.shutdown()

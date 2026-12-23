@@ -608,6 +608,9 @@ nonisolated final class MemoryItemStore: ListableItemStoring, @unchecked Sendabl
     /// Only these cannot be written; `failWrites` is every item.
     var failWritesOf: Set<String> = []
     var failReads = false
+    /// Only these cannot be read; `failReads` is every item.
+    var failReadsOf: Set<String> = []
+    var readStatus = errSecInteractionNotAllowed
     var failRemoves = false
     /// Only these refuse to go; `failRemoves` is every item.
     var failRemovesOf: Set<String> = []
@@ -637,7 +640,7 @@ nonisolated final class MemoryItemStore: ListableItemStoring, @unchecked Sendabl
     func data(forKey key: String) throws -> Data? {
         beforeRead?(key)
         lock.lock(); defer { lock.unlock() }
-        if failReads { throw KeychainStorage.KeychainError(status: errSecInteractionNotAllowed) }
+        if failReads || failReadsOf.contains(key) { throw KeychainStorage.KeychainError(status: readStatus) }
         return items[key]
     }
 
