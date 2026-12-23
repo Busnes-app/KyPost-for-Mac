@@ -614,11 +614,24 @@ nonisolated final class MemoryItemStore: ListableItemStoring, @unchecked Sendabl
     /// Called before a read or a removal answers, with the item's name.
     var beforeRead: ((String) -> Void)?
     var beforeRemove: ((String) -> Void)?
+    /// Called before each write or removal; true refuses it.
+    var refuses: ((String) -> Bool)?
+    /// Called after each write or removal that changed something.
+    var afterChange: (() -> Void)?
+
+    /// What a relaunch finds.
+    var contents: [String: Data] {
+        get { lock.withLock { items } }
+        set { lock.withLock { items = newValue } }
+    }
 
     func setData(_ data: Data, forKey key: String) throws {
-        lock.lock(); defer { lock.unlock() }
-        if failWrites || failWritesOf.contains(key) { throw KeychainStorage.KeychainError(status: errSecIO) }
-        items[key] = data
+        if refuses?(key) == true { throw KeychainStorage.KeychainError(status: errSecIO) }
+        try lock.withLock {
+            if failWrites || failWritesOf.contains(key) { throw KeychainStorage.KeychainError(status: errSecIO) }
+            items[key] = data
+        }
+        afterChange?()
     }
 
     func data(forKey key: String) throws -> Data? {
@@ -630,9 +643,12 @@ nonisolated final class MemoryItemStore: ListableItemStoring, @unchecked Sendabl
 
     func remove(_ key: String) throws {
         beforeRemove?(key)
-        lock.lock(); defer { lock.unlock() }
-        if failRemoves || failRemovesOf.contains(key) { throw KeychainStorage.KeychainError(status: errSecIO) }
-        items[key] = nil
+        if refuses?(key) == true { throw KeychainStorage.KeychainError(status: errSecIO) }
+        let changed = try lock.withLock {
+            if failRemoves || failRemovesOf.contains(key) { throw KeychainStorage.KeychainError(status: errSecIO) }
+            return items.removeValue(forKey: key) != nil
+        }
+        if changed { afterChange?() }
     }
 
     var keys: Set<String> {

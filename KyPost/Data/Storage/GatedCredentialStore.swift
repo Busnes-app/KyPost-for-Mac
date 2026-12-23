@@ -10,6 +10,7 @@
 //
 
 import Foundation
+import LocalAuthentication
 import Security
 
 /// Seam over the access-controlled item — real access control cannot run
@@ -20,6 +21,8 @@ protocol GatedCredentialStoring {
     func store(_ secret: String, phone: String?) throws
     /// Nil when absent or when the user declines the presence prompt.
     func load(phone: String?) throws -> String?
+    /// Certain that there is none. Never prompts.
+    func isMissing(phone: String?) -> Bool
     func remove(phone: String?) throws
 }
 
@@ -65,6 +68,14 @@ nonisolated final class GatedCredentialStore: GatedCredentialStoring, Sendable {
         default:
             throw KeychainStorage.KeychainError(status: status)
         }
+    }
+
+    func isMissing(phone: String?) -> Bool {
+        let context = LAContext()
+        context.interactionNotAllowed = true
+        var query = baseQuery(phone)
+        query[kSecUseAuthenticationContext] = context
+        return SecItemCopyMatching(query as CFDictionary, nil) == errSecItemNotFound
     }
 
     func remove(phone: String?) throws {

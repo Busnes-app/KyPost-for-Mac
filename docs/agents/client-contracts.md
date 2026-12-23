@@ -1110,7 +1110,7 @@ Port of KyPost Android's `signon/`; status mapping and texts mirror it.
 
 Contract: KyIdentity-server `docs/KEYRING.md` and
 `docs/superpowers/specs/2026-12-22-ios-keyring-signin-design.md` (sections 2 and
-4). Pure functions only; no screen uses them yet.
+4). No screen uses it yet.
 
 - `HostedMail` is compiled in: origin, issuer and the `https` callback. No server
   answer changes it, and no custom scheme is ever registered for this callback.
@@ -1140,8 +1140,17 @@ Contract: KyIdentity-server `docs/KEYRING.md` and
   answer keeps it, with growing waits and `Retry-After`. A signed-in phone's secret
   behind "Require unlock for notifications" has a gated item of its own; an erase
   that cannot read it leaves that item, and a record without a secret, until the
-  person unlocks (`finishBehindUnlock`). It must not run before
+  person unlocks (`finishBehindUnlock`). A locked secret that is gone leaves the
+  phone to the person (`leftToThePerson`). It must not run before
   the startup wipe check has settled: a record can name the phone still here.
+- **Saving a sign-in is `SignInCommit`**, with no journal of its own. The new phone's
+  removal record means "started", held back only while the attempt runs (`hold`);
+  the unpair marker means "saving"; the old phone's record means "saved". So a stop
+  or a refused write leaves the old sign-in, the new one, or a clean phone with the
+  contacts, never a key without its pairing. Order: marker, old phone's record, pairing, key and
+  proof, pending report, drop the new record, clear the marker, with no `await`.
+  Every attempt that got a device ends in `save` or `gaveUp`. Only an empty phone or
+  the same account may be saved over; anything else unpairs first.
 - `KyPost Tests/keyringhandoff-vectors.json` is a verbatim copy of ky-primitives
   `keyringhandoff/testdata/vectors.json` at `a38f245e4cd778c72e084b91effd54eb1de37f3e`,
   SHA-256 `8035b95b44420856d686258d7ba9c1c0100feab5ad3677aaae450305233dd41b`.

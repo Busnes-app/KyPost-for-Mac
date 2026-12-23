@@ -225,6 +225,37 @@ struct PhoneRemovalTests {
         #expect(gated.items == ["other": "x"])
     }
 
+    @Test func aSecretThatIsGoneIsLeftToThePerson() async throws {
+        try store.save(record(secret: nil))
+        let removal = removal()
+        await removal.run()
+        await removal.finishBehindUnlock()
+        #expect(removal.leftToThePerson == ["d1"] && removal.needingUnlock.isEmpty)
+        #expect(sent.value.isEmpty && items.keys.isEmpty)
+    }
+
+    /// An erase wrote the secret to the record and dropped the locked copy: that record is still good.
+    @Test func aRecordThatGotItsSecretMeanwhileIsSent() async throws {
+        try store.save(record(secret: nil))
+        let removal = removal()
+        await removal.run()
+        removal.remember(record())
+        answers.value = [Reply(200, #"{"ok":true}"#)]
+        await removal.finishBehindUnlock()
+        #expect(sent.value.count == 1 && removal.leftToThePerson.isEmpty && items.keys.isEmpty)
+    }
+
+    #if os(iOS)
+    @Test func theRealStoreKnowsWhatIsMissing() throws {
+        let store = GatedCredentialStore(service: "org.kysecurity.mail.tests.\(UUID().uuidString)")
+        #expect(store.isMissing(phone: "d1"))
+        // A simulator without a passcode may refuse such an item.
+        guard (try? store.store("s", phone: "d1")) != nil else { return }
+        defer { try? store.remove(phone: "d1") }
+        #expect(!store.isMissing(phone: "d1") && store.isMissing(phone: "d2"))
+    }
+    #endif
+
     /// The unlocked secret cannot be written to the record either: it is sent once, and the locked one stays.
     @Test func anUnlockedSecretThatCannotBeWrittenIsStillSent() async throws {
         try store.save(record(secret: nil))

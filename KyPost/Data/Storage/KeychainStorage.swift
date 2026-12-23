@@ -25,6 +25,8 @@ nonisolated final class KeychainStorage: Sendable {
 
     private let service: String
     private let accessible: Accessible
+    /// Set by tests only, to fail or stop at any single write.
+    private let items: (any ListableItemStoring)?
 
     init(
         service: String = (Bundle.main.bundleIdentifier ?? "org.kysecurity.mail") + ".secure",
@@ -32,11 +34,18 @@ nonisolated final class KeychainStorage: Sendable {
     ) {
         self.service = service
         self.accessible = accessible
+        items = nil
+    }
+
+    init(items: any ListableItemStoring) {
+        service = ""
+        accessible = .afterFirstUnlock
+        self.items = items
     }
 
     /// A separate service beside this one.
     func sibling(_ name: String, accessible: Accessible) -> KeychainStorage {
-        KeychainStorage(service: "\(service).\(name)", accessible: accessible)
+        items.map(KeychainStorage.init(items:)) ?? KeychainStorage(service: "\(service).\(name)", accessible: accessible)
     }
 
     func set(_ value: String, forKey key: String) throws {
@@ -49,6 +58,7 @@ nonisolated final class KeychainStorage: Sendable {
     }
 
     func setData(_ data: Data, forKey key: String) throws {
+        if let items { return try items.setData(data, forKey: key) }
         var query = baseQuery(forKey: key)
         let attributes: [CFString: Any] = [kSecValueData: data]
 
@@ -69,6 +79,7 @@ nonisolated final class KeychainStorage: Sendable {
     }
 
     func data(forKey key: String) throws -> Data? {
+        if let items { return try items.data(forKey: key) }
         var query = baseQuery(forKey: key)
         query[kSecReturnData] = true
         query[kSecMatchLimit] = kSecMatchLimitOne
@@ -87,6 +98,7 @@ nonisolated final class KeychainStorage: Sendable {
 
     /// Removes an item; missing items are not an error.
     func remove(_ key: String) throws {
+        if let items { return try items.remove(key) }
         let status = SecItemDelete(baseQuery(forKey: key) as CFDictionary)
         guard status == errSecSuccess || status == errSecItemNotFound else {
             throw KeychainError(status: status)
@@ -95,6 +107,7 @@ nonisolated final class KeychainStorage: Sendable {
 
     /// The names of every item in this service. No value is read.
     func allKeys() throws -> Set<String> {
+        if let items { return try items.allKeys() }
         let query: [CFString: Any] = [
             kSecClass: kSecClassGenericPassword,
             kSecAttrService: service,

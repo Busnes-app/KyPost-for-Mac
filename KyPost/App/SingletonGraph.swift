@@ -483,6 +483,18 @@ final class SingletonGraph {
         )
     }
 
+    func makeSignInCommit() -> SignInCommit {
+        SignInCommit(
+            wipeState: wipeStateStore,
+            phoneRemoval: phoneRemoval,
+            securePairingStore: securePairingStore,
+            enrollmentVault: enrollmentVault,
+            gated: gatedCredentialStore,
+            isGateOn: { [credentialGateService] in credentialGateService.isEnabled },
+            exit: makeAccountExit
+        )
+    }
+
     /// The teardown before another account's pairing is saved over this one, under the marker an unpair uses. A
     /// signed-in phone's pairing goes too, once the record for the server is written; one paired by QR stays
     /// until the new one replaces it, so a failed pairing can be tried again.

@@ -225,6 +225,23 @@ final class SecurePairingStore: @unchecked Sendable {
         }
     }
 
+    enum StoredSignIn: Equatable {
+        case none
+        /// Paired by QR or link, or a sign-in whose account cannot be read.
+        case byLink
+        case signIn(SignInAccount)
+    }
+
+    /// Who is signed in here, without the device secret.
+    func storedSignIn() throws -> StoredSignIn {
+        lock.lock()
+        defer { lock.unlock() }
+        if let data = try keychain.data(forKey: Key.signIn) {
+            return (try? JSONDecoder().decode(PairedSignIn.self, from: data)).map { .signIn($0.account) } ?? .byLink
+        }
+        return try keychain.string(forKey: Key.sub) == nil && keychain.string(forKey: Key.srv) == nil ? .none : .byLink
+    }
+
     /// The signed-in phone this pairing is; nil for one made by QR or link.
     var signedInPhone: String? {
         lock.lock()

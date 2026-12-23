@@ -160,6 +160,8 @@ nonisolated final class WipeStateStore: Sendable {
         defaults.removeObject(forKey: Key.hostileLocationWasEnabled)
         try? keychain?.remove(Key.inProgress)
         try? keychain?.remove(Key.abandoned)
+        // A marker that would not go still owes this erase, not a full wipe.
+        guard !inProgress else { return }
         defaults.removeObject(forKey: Key.owed)
         try? keychain?.remove(Key.owed)
     }

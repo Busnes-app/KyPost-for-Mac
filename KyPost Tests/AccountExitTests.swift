@@ -541,6 +541,19 @@ import Testing
         #expect(state.owed == .wipe)
     }
 
+    /// A marker the Keychain will not give up still owes the unpair it named.
+    @Test func aMarkerThatStaysKeepsItsErase() {
+        let items = MemoryItemStore()
+        let state = WipeStateStore(defaults: UserDefaults(suiteName: suite)!, keychain: KeychainStorage(items: items))
+        state.begin(hostileLocationEnabled: false, owed: .unpair)
+        items.failRemovesOf = ["wipe.inProgress"]
+        state.clear()
+        #expect(state.inProgress && state.owed == .unpair)
+        items.failRemovesOf = []
+        state.clear()
+        #expect(!state.inProgress && items.keys.isEmpty)
+    }
+
     @Test func anUnpairDoesNotSettleAFullWipe() async {
         let (state, _) = markers()
         let wipe = SecurityWipe(state: state)

@@ -47,6 +47,8 @@ final class PhoneRemoval {
     @ObservationIgnored private var waits: [String: Wait] = [:]
     @ObservationIgnored private var running: Task<Void, Never>?
     @ObservationIgnored private var askedAgain = false
+    /// Recorded, but its sign-in is still going on in this process.
+    @ObservationIgnored private var held: Set<String> = []
     /// Records the Keychain refused, in memory for one try.
     @ObservationIgnored private var unsaved: [PhoneRemovalRecord] = []
 
@@ -72,7 +74,7 @@ final class PhoneRemoval {
     func remember(_ record: PhoneRemovalRecord) {
         pending.insert(record.deviceId)
         do {
-            try store.save(record)
+            try self.record(record)
         } catch {
             Log.app.error("Could not record a phone the server must forget: \(error)")
             unsaved.append(record)
@@ -86,9 +88,14 @@ final class PhoneRemoval {
     }
 
     /// "Finish removing this phone": Face ID or the passcode gives the secret up to the record. Declining
-    /// changes nothing.
+    /// changes nothing. A secret that is gone cannot be given up: then only the person can remove the phone.
     func finishBehindUnlock() async {
         for id in needingUnlock.sorted() {
+            if needsGatedSecret(id), gated.isMissing(phone: id) {
+                leftToThePerson.insert(id)
+                finish(id)
+                continue
+            }
             guard let secret = (try? gated.load(phone: id)) ?? nil, let record = (try? store.record(for: id)) ?? nil else { continue }
             remember(PhoneRemovalRecord(deviceId: id, deviceSecret: secret, origin: record.origin, endsAt: record.endsAt))
         }
@@ -97,6 +104,15 @@ final class PhoneRemoval {
 
     /// A wipe replaces the graph, and this with it; what the person must still do stays on screen.
     func keepNotice(from old: PhoneRemoval) { leftToThePerson.formUnion(old.leftToThePerson) }
+
+    func record(_ record: PhoneRemovalRecord) throws { try store.save(record) }
+
+    /// This phone is not told to the server until `release`. A crash ends the hold, and then it is.
+    func hold(_ phone: String) { held.insert(phone) }
+    func release(_ phone: String) { held.remove(phone) }
+
+    /// The phone's sign-in was saved after all: it stays.
+    func forget(_ phone: String) throws { try store.remove(phone) }
 
     /// Whether an erase of this pairing began: it wrote the record and did not get to the pairing. Throws when the
     /// Keychain does not answer.
@@ -137,7 +153,7 @@ final class PhoneRemoval {
             leftToThePerson.insert(record.deviceId)
         }
         // A closed Keychain says nothing about what is owed: keep what is shown, try at the next call.
-        guard let ids = try? store.deviceIds() else { return }
+        guard let ids = (try? store.deviceIds())?.subtracting(held) else { return }
         pending = ids
         needingUnlock.formIntersection(ids)
         waits = waits.filter { ids.contains($0.key) }

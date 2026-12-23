@@ -59,6 +59,7 @@ final class StubGatedStore: GatedCredentialStoring {
 
     func store(_ secret: String, phone: String?) throws { items[phone ?? ""] = secret }
     func load(phone: String?) throws -> String? { failLoad ? nil : items[phone ?? ""] }
+    func isMissing(phone: String?) -> Bool { items[phone ?? ""] == nil }
     func remove(phone: String?) throws { items[phone ?? ""] = nil }
 }
 
