@@ -35,6 +35,12 @@ nonisolated enum VaultRecordKind: UInt8, Equatable, Sendable {
     case legacyArmor = 1
     /// The original `kypost-pgp-keyring-v1` bytes, validated before sealing.
     case keyring = 2
+    /// `SignInKeys`: a keyring opened at Krotri Account sign-in, and the app key
+    /// that opened it. The server never delivered it, so it is confirmed with a proof.
+    case signInKeys = 3
+
+    /// The clear header names the generation of the keyring inside.
+    var carriesKeyring: Bool { self != .legacyArmor }
 }
 
 /// The keyring acknowledgement values, stored beside the material because the
@@ -43,7 +49,7 @@ nonisolated enum VaultRecordKind: UInt8, Equatable, Sendable {
 nonisolated struct KeyringAcknowledgement: Equatable, Sendable {
     var materialGeneration: UInt64
     var fingerprint: String
-    /// The delivered version (3 or 5); the server matches it exactly.
+    /// The delivered version (3, 5 or 6); the server matches it exactly.
     var envelopeVersion: Int
 }
 
@@ -60,7 +66,7 @@ nonisolated struct VaultRecordHeader: Equatable, Sendable {
     var envelopeVersion: Int?
 
     var acknowledgement: KeyringAcknowledgement? {
-        guard kind == .keyring, let materialGeneration else { return nil }
+        guard kind.carriesKeyring, let materialGeneration else { return nil }
         return KeyringAcknowledgement(
             materialGeneration: materialGeneration,
             fingerprint: identityFingerprint,
@@ -163,11 +169,13 @@ nonisolated struct VaultRecord: Equatable, Sendable, CustomStringConvertible {
             envelopeVersion = value == 0 ? nil : value
             index += versionLength
         }
-        if kind == .keyring, generation == 0 { return nil }
+        if kind.carriesKeyring, generation == 0 { return nil }
+        // Written with format 3 only, and always with this version.
+        if kind == .signInKeys, format != plainFormat, envelopeVersion != envelopeVersionXWing { return nil }
         let header = VaultRecordHeader(
             kind: kind,
             identityFingerprint: fingerprint,
-            materialGeneration: kind == .keyring ? generation : nil,
+            materialGeneration: kind.carriesKeyring ? generation : nil,
             envelopeVersion: envelopeVersion
         )
         return (format, header, Data(bytes[index...]))
@@ -378,6 +386,9 @@ nonisolated final class EnrollmentVault: @unchecked Sendable {
         /// A direct acknowledgement that failed transiently:
         /// `"<attempts>:<revision>"`.
         static let reportPending = "enrollment.reportPendingAttempts"
+        /// The proof that goes with a `signInKeys` record, so its report can be
+        /// sent again without a key or a prompt. A signature, not a secret.
+        static let signInProof = "enrollment.signInProof"
         /// Set before `destroy` deletes anything, removed once everything is
         /// gone. Left behind, it says a key may still be here.
         static let eraseUnfinished = "enrollment.eraseUnfinished"
@@ -513,12 +524,17 @@ nonisolated final class EnrollmentVault: @unchecked Sendable {
     /// A successful store is a new delivery: a pending teardown no longer
     /// describes the device, so this is the one event that supersedes the
     /// teardown marker (key regeneration and `destroy` leave it alone).
-    func store(_ record: VaultRecord) throws {
+    ///
+    /// `signInProof` goes with a `signInKeys` record and is written first: a
+    /// record on disk is never without it. One left by a failed store is only
+    /// refused by the server.
+    func store(_ record: VaultRecord, signInProof: String? = nil) throws {
         var encoded = record.encoded()
         defer { encoded.resetBytes(in: 0..<encoded.count) }
         lock.lock()
         defer { lock.unlock() }
         let sealed = try sealing.seal(encoded)
+        if let signInProof { try keychain.setData(Data(signInProof.utf8), forKey: Key.signInProof) }
         try keychain.setData(
             VaultRecord.encode(record.header, format: VaultRecord.sealedFormat, tail: sealed),
             forKey: Key.record
@@ -529,6 +545,12 @@ nonisolated final class EnrollmentVault: @unchecked Sendable {
         try? keychain.remove(Key.envelope)
         try? keychain.remove(Key.fingerprint)
         try? keychain.remove(Key.teardownReport)
+        if signInProof == nil { try? keychain.remove(Key.signInProof) }
+    }
+
+    /// The proof stored with a `signInKeys` record.
+    var signInProof: String? {
+        ((try? keychain.data(forKey: Key.signInProof)) ?? nil).map { String(decoding: $0, as: UTF8.self) }
     }
 
     /// Legacy armor under the identity it was sealed to.
@@ -890,6 +912,7 @@ nonisolated final class EnrollmentVault: @unchecked Sendable {
         // teardown marker is deliberately left alone: the caller sets it
         // after this, and only `store` or dropping the pairing clears it.
         try? keychain.remove(Key.reportPending)
+        try? keychain.remove(Key.signInProof)
         // Both keys: the device key and the legacy one a migration left.
         do { try deviceKeys.delete() } catch { failures.append("deleteDeviceKey") }
         do { try xwingKeys?.delete() } catch { failures.append("deleteXWingKey") }

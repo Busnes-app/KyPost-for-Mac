@@ -223,7 +223,7 @@ private nonisolated func isKeyringFingerprint(_ text: String) -> Bool {
 }
 
 /// A JSON integer token — not a boolean, not `2.0`, not negative.
-private nonisolated func jsonUnsignedInteger(_ number: NSNumber) -> UInt64? {
+nonisolated func jsonUnsignedInteger(_ number: NSNumber) -> UInt64? {
     guard CFGetTypeID(number) != CFBooleanGetTypeID(),
           !CFNumberIsFloatType(number as CFNumber),
           number.int64Value >= 0

@@ -193,6 +193,9 @@ struct KeyringHandoffTests {
         }
         #expect(check(authorize(good + [("scope", "openid")])) == nil)
         #expect(check(authorize(good, end: "#x")) == nil)
+        let nonceLast = good.filter { $0.0 != "nonce" } + good.filter { $0.0 == "nonce" }
+        #expect(check(authorize(nonceLast)) != nil)
+        #expect(check(authorize(nonceLast, end: "#x")) == nil, "it would become part of the nonce")
         #expect(check(authorize(good, end: "&")) == nil)
         #expect(check(authorize(good, end: "&x")) == nil)
         #expect(check(authorize(good, end: "&x=%zz")) == nil)

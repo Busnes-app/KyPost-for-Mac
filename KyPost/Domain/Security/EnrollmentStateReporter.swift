@@ -28,6 +28,8 @@ nonisolated let maxEnrollmentReportAttempts = 8
 nonisolated struct EnrollmentRecordSummary: Equatable, Sendable {
     var kind: VaultRecordKind
     var acknowledgement: KeyringAcknowledgement?
+    /// Only for `signInKeys`.
+    var signInProof: String?
 }
 
 /// What to tell the server for the record on disk; nil means say nothing.
@@ -53,6 +55,9 @@ nonisolated func enrollmentReportFor(
             fingerprint: ack.fingerprint,
             envelopeVersion: ack.envelopeVersion
         )
+    case .signInKeys:
+        guard let ack = record.acknowledgement, let proof = record.signInProof else { return nil }
+        return .signInKeys(materialGeneration: ack.materialGeneration, fingerprint: ack.fingerprint, proof: proof)
     }
 }
 
@@ -113,7 +118,11 @@ nonisolated extension EnrollmentVault: EnrollmentReportStore {
         // The clear header: restating enrollment never needs the key, so it
         // never raises the presence prompt.
         guard let header = try storedHeader() else { return nil }
-        return EnrollmentRecordSummary(kind: header.kind, acknowledgement: header.acknowledgement)
+        return EnrollmentRecordSummary(
+            kind: header.kind,
+            acknowledgement: header.acknowledgement,
+            signInProof: header.kind == .signInKeys ? signInProof : nil
+        )
     }
 
     func markReportPending() -> Bool { markReportPending(attempts: 0) }

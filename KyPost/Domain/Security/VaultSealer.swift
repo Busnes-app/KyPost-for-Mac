@@ -44,6 +44,7 @@ struct VaultSealer: EnrollmentSealer {
     func deviceRawPublicKey() throws -> Data {
         try vault.restoringPublicKey { restore in
             try whileStillPaired {
+                try refuseOverSignIn()
                 try restore()
                 try vault.ensureDeviceKey()
                 return try vault.rawPublicKey()
@@ -53,6 +54,12 @@ struct VaultSealer: EnrollmentSealer {
 
     func isCurrent() -> Bool {
         (try? whileStillPaired {}) != nil
+    }
+
+    /// A delivery never replaces the keys of a sign-in: they include the app
+    /// key, which no delivery carries.
+    private func refuseOverSignIn() throws {
+        if (try? vault.storedHeader())?.kind == .signInKeys { throw EnrollmentSealerError.keysFromSignIn }
     }
 
     /// Everything an enrollment writes goes through here. It and
@@ -185,6 +192,7 @@ struct VaultSealer: EnrollmentSealer {
             try vault.restoringPublicKey { restore in
                 try whileStillPaired {
                     guard session.epoch == epoch else { throw EnrollmentVaultError.cancelled }
+                    try refuseOverSignIn()
                     try restore()
                     try vault.store(record)
                     session.install(install, ifEpoch: epoch)

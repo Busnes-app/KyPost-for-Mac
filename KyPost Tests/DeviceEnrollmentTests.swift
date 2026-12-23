@@ -249,6 +249,22 @@ private final class FakeSealer: EnrollmentSealer, @unchecked Sendable {
         #expect(transport.reported == nil)
     }
 
+    /// Keys from a Krotri Account sign-in are here: said plainly, before the
+    /// device key is published and after an envelope opened.
+    @Test func aDeviceWithKeysFromASignInSaysSo() async {
+        let started = FakeTransport()
+        let refusing = FakeSealer()
+        refusing.publicKeyError = EnrollmentSealerError.keysFromSignIn
+        #expect(await ceremony(transport: started, sealer: refusing).run() == .failed(keysFromSignInMessage))
+
+        let transport = FakeTransport()
+        transport.envelopeResults = [.sealed("{}", delivery: delivery)]
+        let sealer = FakeSealer()
+        sealer.storeError = EnrollmentSealerError.keysFromSignIn
+        #expect(await ceremony(transport: transport, sealer: sealer).run() == .failed(keysFromSignInMessage))
+        #expect(transport.reported == nil)
+    }
+
     /// The account was left while its enrollment ran: nothing to acknowledge.
     /// Hostile Location Protection erases the vault as well, and is named.
     @Test(arguments: [false, true])

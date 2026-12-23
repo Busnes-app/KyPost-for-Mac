@@ -163,6 +163,10 @@ nonisolated func decideVaultImport(
         else { return .refusedIncomparable }
         return .store(record, install: .keyring(ring), report: report)
 
+    case .signInKeys?:
+        // It holds the app key too, which no delivery carries.
+        return .refusedIncomparable
+
     case .legacyArmor?:
         // Conversion: the ring must already hold every key the legacy vault
         // could decrypt with, or the conversion would forget one.
@@ -189,7 +193,7 @@ private nonisolated func decideLegacy(
               let merged = inspector.mergeLegacy(current: plaintext, previous: previous.material)
         else { return .mergeFailed }
         material = merged
-    case .keyring?:
+    case .keyring?, .signInKeys?:
         // A converted account's ring cannot be replaced by one armored key;
         // the server sends v4 only to legacy accounts, so this is stale.
         return .refusedIncomparable

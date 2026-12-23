@@ -200,6 +200,8 @@ actor EnrollmentCeremony {
             keyPairLive = true
         } catch EnrollmentSealerError.pairingEnded {
             return accountLeft()
+        } catch EnrollmentSealerError.keysFromSignIn {
+            return emit(.failed(keysFromSignInMessage))
         } catch {
             return emit(.sealFailed("\(error)"))
         }
@@ -269,6 +271,8 @@ actor EnrollmentCeremony {
             return emit(.cancelled)
         } catch EnrollmentSealerError.pairingEnded {
             return accountLeft()
+        } catch EnrollmentSealerError.keysFromSignIn {
+            return emit(.failed(keysFromSignInMessage))
         } catch EnrollmentSealerError.envelopeRejected {
             return emit(.envelopeRejected)
         } catch EnrollmentSealerError.keyringRejected {
@@ -320,6 +324,9 @@ nonisolated let pairingEndedMessage =
 nonisolated let retiredEnvelopeMessage =
     "Your server sent this device's key in a retired format. Update your \(Brand.name) server, then start again from your browser."
 
+nonisolated let keysFromSignInMessage =
+    "This device got its encryption keys when you signed in, so there is nothing to set up from your browser."
+
 nonisolated enum EnrollmentSealerError: Error, Equatable {
     /// GCM authentication failed. **Hostile or stale, never a retry** — the AAD
     /// binds the sealing to this device and this identity, so a failure means
@@ -341,4 +348,6 @@ nonisolated enum EnrollmentSealerError: Error, Equatable {
     /// The account was removed or replaced while this enrollment ran.
     /// Nothing was stored or held.
     case pairingEnded
+    /// The keys here came with a Krotri Account sign-in. Nothing was stored.
+    case keysFromSignIn
 }

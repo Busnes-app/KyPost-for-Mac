@@ -500,6 +500,12 @@ Device envelopes (KyPost-Server #199/#201/#210):
   fingerprint, material), so replacement is atomic and a failed write leaves
   the old record. A record that will not decode throws; it is never sealed
   over.
+- **A sign-in's keys are one record too** (`VaultRecordKind.signInKeys`,
+  `SignInKeys`): the app key and the mail keyring it opened, with the account they
+  belong to, as one strict JSON object under the existing seal. The clear header
+  carries the ring's generation and version 6, or the record is unreadable. Whose
+  keys they are is read only from inside the seal. A browser delivery never
+  replaces them (`keysFromSignIn`), because no delivery carries the app key.
 - **The material is never stored in the clear.** `store` seals the
   whole plaintext record (format 1) to the device key's public half
   (`HPKEKeySealing`, format 3: HPKE to its own device key) — no prompt — and
@@ -597,9 +603,10 @@ Device envelopes (KyPost-Server #199/#201/#210):
 - **Keys opened at native sign-in need a proof.** The server never delivered them, so
   `signInKeysReport` signs `signInKeysMessage` with the ring's v6 key and sends it as
   `proof`. The server and `SignInKeysProofTests` check the same
-  `signin-keys-proof.json`; never change the signed text on one side. Nothing calls it
-  until the iPhone sign-in lands. That change stores the proof beside the record, so a
-  restated report needs no key and no prompt.
+  `signin-keys-proof.json`; never change the signed text on one side. The proof is
+  stored beside the record (`EnrollmentVault.store(_:signInProof:)`), so a restated
+  report needs no key and no prompt; without one nothing is claimed. Nothing calls it
+  until the iPhone sign-in lands.
 - **Each pending marker carries a revision** minted per delivery. The reporter
   clears or advances it only via `replacePendingReport(ifRevision:)` with the
   revision it read before sending, so a request that finishes after a

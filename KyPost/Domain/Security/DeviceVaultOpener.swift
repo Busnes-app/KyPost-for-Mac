@@ -42,6 +42,12 @@ nonisolated struct DeviceVaultOpener: VaultOpening {
                         return .failed("the keys stored on this device could not be read")
                     }
                     return .opened(.keyring(ring))
+                case .signInKeys:
+                    guard let keys = SignInKeys.decode(record.material),
+                          let ring = reopenPgpKeyring(keys.mailKeyring, inspector: inspector) else {
+                        return .failed("the keys stored on this device could not be read")
+                    }
+                    return .opened(.keyring(ring))
                 }
             } catch EnrollmentVaultError.notEnrolled {
                 return .notEnrolled

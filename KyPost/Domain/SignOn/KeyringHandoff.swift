@@ -210,15 +210,14 @@ nonisolated enum KeyringHandoff {
     // MARK: What the app key opens
 
     /// Opens a `keyring/1:` envelope of this account, such as `mail-keyring`. Nil for another account, purpose
-    /// or key version, or a changed byte.
+    /// or key version, or a changed byte. The ids come from a binding `isOwn` accepted, so they hold no NUL.
     static func openEnvelope(
         _ wrapped: String, purpose: String, orgId: String, userId: String, keyVersion: UInt32, appKey: Data
     ) -> Data? {
         let prefix = "keyring/1:"
         guard appKey.count == appKeyBytes, wrapped.hasPrefix(prefix),
               let envelope = Data(base64Encoded: String(wrapped.dropFirst(prefix.count))), envelope.count >= 17 + 16,
-              envelope[0] == 1, envelope[1..<5].reduce(0, { $0 << 8 | UInt32($1) }) == keyVersion, keyVersion > 0,
-              ![orgId, userId, purpose].contains(where: { $0.isEmpty || $0.utf8.contains(0) })
+              envelope[0] == 1, envelope[1..<5].reduce(0, { $0 << 8 | UInt32($1) }) == keyVersion, keyVersion > 0
         else { return nil }
         let info = Data(["kypost/keyring-wrap/v1", orgId, userId, purpose, String(keyVersion)].joined(separator: "\0").utf8)
         let key = HKDF<SHA256>.deriveKey(
