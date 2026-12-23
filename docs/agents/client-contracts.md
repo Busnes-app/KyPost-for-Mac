@@ -1108,11 +1108,16 @@ Port of KyPost Android's `signon/`; status mapping and texts mirror it.
 
 ### Release checklist
 
-1. **Before any release: update a real iPhone over the installed older release.** The
-   pairing, mail, signature and verified keys must still be there. Tests rebuild that state
-   with test storage only.
-2. Before a release offers the Krotri Account sign-in: KyPost-Server#1021 runs on every
+1. Before a release offers the Krotri Account sign-in: KyPost-Server#1021 runs on every
    hosted Mail replica.
+2. Before any release: the build contains the fix that keeps a person's signature and
+   verified keys when re-registering loses the pairing to a refused write (part of
+   KyPost-for-Mac#133).
+3. **Before any release: update a real iPhone over the installed older release.** The
+   pairing, mail, signature and verified keys must still be there. Tests rebuild that state
+   with test storage only. On that iPhone, also look at the start-up check's "Try again"
+   screen once, and in a build that offers the sign-in, see that iOS opens its sheet: the
+   tests replace that step.
 
 ### Krotri Account sign-in, the key handoff (`Domain/SignOn/KeyringHandoff.swift`)
 
