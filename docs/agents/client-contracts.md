@@ -1134,7 +1134,12 @@ staging build alone until hosted Mail has passed its end-to-end tests there.
   exchange's reply is KyIdentity's record that it handed a key over: then a missing one
   fails the sign-in. The binding's `handoff_expected` is true for every member and says
   only that a key may come; a key without it is refused. A key can come without
-  `keyringDelivered` (unlocked with the Emergency Kit).
+  `keyringDelivered` (unlocked with the Emergency Kit). A reply without the field is from
+  a server older than KyPost-Server#1021: nobody signs in, the text says so, and the phone
+  that server made is recorded for removal first.
+- **Before a release offers this sign-in:** KyPost-Server#1021 must run on every hosted
+  Mail replica, and an update over an installed older release must have been tried on a
+  real iPhone (pairing, mail, signature and verified keys still there).
 - `openEnvelope` opens a `keyring/1:` value (`mail-keyring`) with the app key.
 - `KeyringAttempt`'s seed and verifier stay in memory, and `KeyringBinding` holds
   the spent code and nonce. Never log or store any of them.

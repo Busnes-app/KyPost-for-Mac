@@ -21,7 +21,8 @@ nonisolated struct SignedInDevice: Equatable, Sendable, CustomStringConvertible,
     /// The server refuses the device from then on, whatever it does.
     var hardExpiresAt: Date
     /// KyIdentity's own record, from the ID token, that its page handed over a key. The page never says it itself.
-    var keyDelivered = false
+    /// Nil from a server too old to say: then nobody signs in (`KeyringSignInCoordinator`).
+    var keyDelivered: Bool?
 
     var auth: RelayAuth { RelayAuth(deviceId: deviceId, deviceSecret: deviceSecret) }
     var description: String { "SignedInDevice(redacted)" }
@@ -93,7 +94,8 @@ nonisolated struct KeyringSignInClient: Sendable {
             var deviceSecret: String
             var setupToken: String
             var hardExpiresAt: Date
-            var keyringDelivered: Bool
+            /// Missing from an older server. The phone exists by now, so that must not lose the reply.
+            var keyringDelivered: Bool?
         }
         let reply: Reply = try await post("/api/auth/native/oidc/exchange", body: [
             "platform": "ios", "code": code, "state": state, "code_verifier": attempt.codeVerifier,

@@ -35,6 +35,7 @@ import Testing
         var sendsKey = true
         /// What the server says about it, when not the truth.
         var delivered: Bool?
+        var saysDelivered = true
         var expectsHandoff = true
         var damagesKey = false
         var device = "new"
@@ -79,10 +80,12 @@ import Testing
                 ].map { URLQueryItem(name: $0.key, value: $0.value) }
                 return json(["authorize_url": url.string!, "state": "st"])
             case .exchange:
-                return json([
+                var reply: [String: Any] = [
                     "deviceId": now, "subscriberId": "sub-\(user)", "deviceSecret": "s-\(now)", "setupToken": "kyp_setup_x",
                     "hardExpiresAt": "2036-01-01T00:00:00Z", "keyringDelivered": delivered ?? sendsKey,
-                ])
+                ]
+                if !saysDelivered { reply["keyringDelivered"] = nil }
+                return json(reply)
             case .binding: return json(binding(bindingUser ?? user))
             case .keys:
                 #expect(request.value(forHTTPHeaderField: "X-Kypost-Device-Secret") == "s-\(now)")
@@ -382,6 +385,17 @@ import Testing
         server.expectsHandoff = false
         await signIn()
         expectNothingSaved(KeyringSignInError.unfinished.message)
+    }
+
+    /// The server made the phone before the app could tell that it is too old: the phone goes, now or later.
+    @Test(arguments: [false, true])
+    func aServerThatDoesNotSaySignsNobodyIn(offlineAfterwards: Bool) async throws {
+        server.saysDelivered = false
+        server.offline = offlineAfterwards
+        await signIn()
+        #expect(coordinator.status == KeyringSignInCoordinator.serverTooOld && coordinator.outcome == nil && phone == nil)
+        #expect(!server.seen.contains(.binding) && !graph.enrollmentVault.mayHoldKey && saved.value == 0)
+        #expect(offlineAfterwards ? removals.keys == ["new"] : server.gone == ["new": "s-new"])
     }
 
     /// Unlocked with the Emergency Kit: KyIdentity does not count that as delivered.

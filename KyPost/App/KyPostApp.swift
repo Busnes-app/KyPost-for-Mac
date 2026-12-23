@@ -310,11 +310,21 @@ private struct StartupGatePlaceholder: View {
 
     var body: some View {
         VStack(spacing: 12) {
-            ProgressView()
-            Text("Checking this device…")
-                .font(AppFont.ui(13))
-                .foregroundStyle(theme.secondaryInk)
+            if PushLifecycle.startupLoop.isStuck {
+                Text("\(Brand.name) can't open yet because this device's secure storage doesn't answer. It keeps trying. If this lasts, restart the device.")
+                    .font(AppFont.ui(13))
+                    .foregroundStyle(theme.ink)
+                    .multilineTextAlignment(.center)
+                    .frame(maxWidth: 360)
+                Button("Try again") { PushLifecycle.startupCheck() }
+            } else {
+                ProgressView()
+                Text("Checking this device…")
+                    .font(AppFont.ui(13))
+                    .foregroundStyle(theme.secondaryInk)
+            }
         }
+        .padding()
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         .background(theme.bg)
     }

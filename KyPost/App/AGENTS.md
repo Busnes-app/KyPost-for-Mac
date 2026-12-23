@@ -212,8 +212,10 @@ intact and the wipe landed a few hundred milliseconds later.
   (`PhoneRemoval.isOwed`) is a full wipe; a record for any other phone erases
   nothing.
 - **An unreadable Keychain is not an answer,** whatever the error. The verdict stays
-  pending, nothing opens or is erased, and it is asked again every two seconds in
-  front and at the next foreground.
+  pending and nothing opens or is erased. `StartupCheckLoop` asks again every two
+  seconds, only while the app is in front (on macOS also only with the screen
+  unlocked), goes on at activation or screen unlock, and after five failures the
+  window says so and offers "Try again".
 - **Nothing works before it settles.** `onForeground` waits for it, and pushes,
   background pulls, wake polls and an MFA deny ask `AppEnvironment.mayWork()`. A
   new entry point outside the main window does too.

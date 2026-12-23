@@ -160,12 +160,13 @@ final class KeyringSignInCoordinator {
             // Nothing may come between the answer and the record, not even a check that this still counts.
             unsaved = device
             try makeCommit().began(device, origin: mail.origin)
+            guard let delivered = device.keyDelivered else { throw Stop.message(Self.serverTooOld) }
 
             _ = try await unlocked(mine)
             let binding = try await client.claimBinding(device)
             _ = try await unlocked(mine)
             guard KeyringHandoff.isOwn(binding, attempt: attempt, code: code, nonce: opened.nonce),
-                  KeyringHandoff.isComplete(sealed, binding: binding, delivered: device.keyDelivered)
+                  KeyringHandoff.isComplete(sealed, binding: binding, delivered: delivered)
             else { throw KeyringSignInError.unfinished }
             let account = SignInAccount(
                 issuer: binding.issuer, orgId: binding.orgId, userId: binding.userId, clientId: binding.clientId
@@ -286,6 +287,9 @@ final class KeyringSignInCoordinator {
 
     static let couldNotErase =
         "This phone still has data from an earlier account and could not erase it. Restart the phone and try again."
+
+    static let serverTooOld =
+        "The \(Brand.name) server can't sign in this app yet. Try again later."
 
     private static func message(for error: any Error) -> String? {
         switch error {

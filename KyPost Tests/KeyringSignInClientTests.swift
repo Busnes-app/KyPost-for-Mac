@@ -130,9 +130,15 @@ struct KeyringSignInClientTests {
         #expect(try await client(#"{"hasIdentity":false}"#).mailKeys(device) == StoredMailKeys(hasIdentity: false))
     }
 
+    /// The phone exists at the server by then, so an older one's reply still has to name it.
+    @Test func anOlderServersReplyIsRead() async throws {
+        let got = try await exchange(client(try exchangeReply(["keyringDelivered": nil])))
+        #expect(got.deviceId == "d1" && got.deviceSecret == "secret" && got.keyDelivered == nil)
+    }
+
     // MARK: Bad replies
 
-    @Test(arguments: ["deviceId", "subscriberId", "deviceSecret", "setupToken", "hardExpiresAt", "keyringDelivered"])
+    @Test(arguments: ["deviceId", "subscriberId", "deviceSecret", "setupToken", "hardExpiresAt"])
     func anExchangeReplyMustBeWhole(field: String) async throws {
         for value in ["", nil] as [String?] {
             let bad = client(try exchangeReply([field: value]))

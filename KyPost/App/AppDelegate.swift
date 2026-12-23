@@ -69,31 +69,33 @@ enum PushLifecycle {
         }
     }
 
-    private static var isCheckingAtStartup = false
-
-    /// Runs the startup check, and then the foreground work that waited for it.
-    private static func startupCheck() {
-        guard AppEnvironment.shared.startupWipeVerdict == .pending, !isCheckingAtStartup else { return }
-        isCheckingAtStartup = true
-        Task {
+    /// The startup check, and then the foreground work that waited for it. The gate stays shut meanwhile.
+    static let startupLoop = StartupCheckLoop(
+        check: {
             await AppEnvironment.shared.enforceWipeAtStartupOnce()
-            let isPending = AppEnvironment.shared.startupWipeVerdict == .pending
-            // The Keychain did not answer. The gate stays shut; ask again while the app is in front, and
-            // `onForeground` does when it comes back.
-            if isPending { try? await Task.sleep(for: .seconds(2)) }
-            isCheckingAtStartup = false
-            guard !isPending else {
-#if os(iOS)
-                guard UIApplication.shared.applicationState == .active else { return }
-#endif
-                return startupCheck()
-            }
+            return AppEnvironment.shared.startupWipeVerdict != .pending
+        },
+        isActive: { isInFront },
+        onSettled: {
             PhoneRemovalRunner.kick()
 #if os(iOS)
-            guard UIApplication.shared.applicationState == .active else { return }
+            guard isInFront else { return }
 #endif
             onForeground()
         }
+    )
+
+    private static var isInFront: Bool {
+#if os(iOS)
+        UIApplication.shared.applicationState == .active
+#else
+        NSApplication.shared.isActive && AppDelegate.sessionReportsScreenUnlocked()
+#endif
+    }
+
+    static func startupCheck() {
+        guard AppEnvironment.shared.startupWipeVerdict == .pending else { return }
+        startupLoop.run()
     }
 
     static var registersForRemoteNotifications: Bool { !SingletonGraph.shared.isDemo }
@@ -612,6 +614,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                 SingletonGraph.shared.appLockManager.screenUnlockReported(
                     verifiedUnlocked: Self.sessionReportsScreenUnlocked()
                 )
+                PushLifecycle.startupCheck()
             }
         }
     }
@@ -619,8 +622,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     /// macOS has no foreground transition: `onForeground` runs only at launch,
     /// rebuild and unlock. Activation is the "next foreground" a pending
     /// enrollment report waits for. Only the reporter runs here; polling is
-    /// already full-time while the app runs.
+    /// already full-time while the app runs. A startup check that got no
+    /// answer goes on here, and after a screen unlock.
     func applicationDidBecomeActive(_ notification: Notification) {
+        PushLifecycle.startupCheck()
         PushLifecycle.runEnrollmentReporter()
     }
 
@@ -664,7 +669,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     /// session dictionary, or a session that is not the one on the console
     /// (another user switched in), means "not verified", so a pending
     /// deadline stands.
-    private static func sessionReportsScreenUnlocked() -> Bool {
+    static func sessionReportsScreenUnlocked() -> Bool {
         guard let session = CGSessionCopyCurrentDictionary() as? [String: Any],
               (session[kCGSessionOnConsoleKey] as? Bool) == true
         else { return false }
