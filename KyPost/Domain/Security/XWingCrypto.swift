@@ -25,6 +25,8 @@ nonisolated enum XWingCrypto {
     private static let encBytes = 1120
     /// ML-KEM-768's three packed polynomials, at the front of the public key.
     private static let encapsulationKeyVectorBytes = 3 * 384
+    /// The X25519 share, at the end of the public key.
+    private static let x25519Bytes = 32
     private static let tagBytes = 16
 
     static func generateSeed() throws -> Data {
@@ -70,8 +72,18 @@ nonisolated enum XWingCrypto {
     }
 
     private static func parse(_ key: Data) -> KEM.PublicKey? {
-        guard key.count == publicKeyBytes, isReduced(key.prefix(encapsulationKeyVectorBytes)) else { return nil }
+        guard key.count == publicKeyBytes, isReduced(key.prefix(encapsulationKeyVectorBytes)),
+              hasUsableX25519Share(key.suffix(x25519Bytes))
+        else { return nil }
         return try? KEM.PublicKey(rawRepresentation: key)
+    }
+
+    /// False for a low-order share. Every X25519 private key is a multiple of 8, so any of them gives
+    /// zero with such a share, and CryptoKit refuses that. Without this the key would pass here and
+    /// only fail later, in `seal`.
+    private static func hasUsableX25519Share(_ share: Data) -> Bool {
+        guard let share = try? Curve25519.KeyAgreement.PublicKey(rawRepresentation: share) else { return false }
+        return (try? Curve25519.KeyAgreement.PrivateKey().sharedSecretFromKeyAgreement(with: share)) != nil
     }
 
     /// FIPS 203's encapsulation key check: every packed 12-bit coefficient is below q. CryptoKit
