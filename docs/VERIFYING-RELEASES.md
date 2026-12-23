@@ -14,7 +14,7 @@ KyPost for iOS and macOS has three things a user or reviewer might want to check
 
 The app now builds its local framework from the Go module sources pinned in
 `Dependencies/KyPostCrypto/go.mod` and `go.sum`; `gopenpgp.env` must agree.
-The old `gopenpgp-v3.5.2` release is historical and omits the X-Wing bridge.
+The old `gopenpgp-v3.5.2` release is historical and omits KyPost's bridge.
 It is no longer consumed by SwiftPM.
 
 On a Mac with Go 1.27.x and Xcode 26:

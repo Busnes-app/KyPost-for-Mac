@@ -117,7 +117,7 @@ final class ScreenshotTests: XCTestCase {
     }
 
     /// First button or cell whose label contains `text` — List rows read as
-    /// "Theme, Busnes Light", so an exact-match query never finds them.
+    /// "Theme, Heather Light", so an exact-match query never finds them.
     private func row(in app: XCUIApplication, containing text: String) -> XCUIElement {
         let predicate = NSPredicate(format: "label CONTAINS[c] %@", text)
         let button = app.buttons.matching(predicate).firstMatch

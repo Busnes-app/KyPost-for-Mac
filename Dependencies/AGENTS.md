@@ -7,6 +7,8 @@ Own the Go bridge and the XCFramework consumed by the Swift app.
 ## Ownership
 
 - `KyPostCrypto/` owns the gomobile-compatible `pqc` boundary and shared public fixtures.
+- `XWingInterop/` is test-only: `scripts/check-xwing-interop.sh` (macOS 26, CI's `macos-build`) has
+  ky-primitives open what the app's `XWingCrypto.swift` seals. Nothing here ships.
 - `GopenPGP/Package.swift` points to the generated local framework.
 - `.github/scripts/build-gopenpgp.sh` builds it. `run-xcodebuild.sh` invokes the build.
 - Xcode Cloud runs `ci_scripts/ci_post_clone.sh` to install checksum-pinned Go 1.27.5 and build the
@@ -15,7 +17,8 @@ Own the Go bridge and the XCFramework consumed by the Swift app.
 ## Local Contracts
 
 - Pin GopenPGP identically in `gopenpgp.env` and `KyPostCrypto/go.mod`.
-- Keep ky-primitives X-Wing at v0.11.0 or a deliberately reviewed successor.
+- The bridge holds no X-Wing: device enrollment and the vault use CryptoKit
+  (`KyPost/Domain/Security/XWingCrypto.swift`). GopenPGP stays for OpenPGP, which CryptoKit lacks.
 - Bind upstream's six packages and `pqc` into ONE framework/runtime using upstream
   `build.sh apple`. Preserve mobile/ios tags and all Apple slices.
 - Preserve `-X=runtime.godebugDefault=asyncpreemptoff=1` and the per-slice check.
@@ -32,7 +35,7 @@ Own the Go bridge and the XCFramework consumed by the Swift app.
 ## Work Guidance
 
 Use the existing GopenPGP API for decrypt/verify; the bridge supplies only missing
-X-Wing and packet-inspection operations. v4 sending remains unchanged in P3.
+packet-inspection operations. v4 sending remains unchanged in P3.
 
 ## Verification
 

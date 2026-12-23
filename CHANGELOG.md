@@ -2,6 +2,20 @@
 
 ## Unreleased
 
+### Changed
+
+- **New icon and the Krotri Heather theme.** Heather replaces Busnes as the default
+  theme, Keystone replaces Ocean and Damson replaces Ky, matching the other Krotri apps.
+  If you used Busnes, your light or dark choice is kept; Ocean and Ky become Heather.
+
+- **A device key that could never work is refused when it arrives.** Some malformed X-Wing
+  keys (a low-order X25519 half) passed the first check and failed only when the app tried
+  to encrypt with them.
+- **Device enrollment encryption uses Apple's CryptoKit.** X-Wing (ML-KEM-768 with
+  X25519) moved from the bundled Go library to the system's. The format is the same, so
+  enrolled devices stay enrolled. Encrypted mail still uses GopenPGP, because CryptoKit
+  does not read or write OpenPGP.
+
 ### Added
 
 - **Snooze.** Put a message away until later today, tomorrow morning, next

@@ -20,7 +20,7 @@ chmod -R u+w "$WORK"
 mkdir "$WORK/pqc"
 cp pqc.go "$WORK/pqc/"
 cd "$WORK"
-go mod edit -go=1.26.6 -require=github.com/Busnes-app/ky-primitives@v0.11.0
+go mod edit -go=1.26.6
 go mod tidy
 # Retain upstream's package list, tags and gomobile invocation. Fail on drift.
 GOMOBILE_VERSION="$GOMOBILE_VERSION" python3 - <<'PY'

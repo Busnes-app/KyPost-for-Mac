@@ -1471,8 +1471,9 @@ private final class ResponseQueue: @unchecked Sendable {
     @Test func bringingThemSendsThemAsNewContacts() async throws {
         let env = try makeEnvironment()
         try await env.repository.sync()
-        try await env.dao.upsert(contacts: [makeContact(uid: "a-1", name: "Synced", email: "s@example.com")])
-        env.pendingDeletes.add("a-2")
+        // IDs a random clientRef in the same body can never contain: a UUID is hex.
+        try await env.dao.upsert(contacts: [makeContact(uid: "old-server-kept", name: "Synced", email: "s@example.com")])
+        env.pendingDeletes.add("old-server-deleted")
         try pairAnotherAccount(env)
         _ = try? await env.repository.sync()
         env.requests.value = []
@@ -1484,8 +1485,8 @@ private final class ResponseQueue: @unchecked Sendable {
         let push = try #require(env.requests.value.first { $0.httpMethod == "POST" })
         let body = String(decoding: push.httpBody ?? Data(), as: UTF8.self)
         #expect(body.contains("Synced"))
-        #expect(!body.contains("a-1"), "the other server's uid never reaches this one")
-        #expect(!body.contains("a-2"), "nor its deletes")
+        #expect(!body.contains("old-server-kept"), "the other server's uid never reaches this one")
+        #expect(!body.contains("old-server-deleted"), "nor its deletes")
     }
 
     /// The answer is the consent: an import stamped for the old server goes
