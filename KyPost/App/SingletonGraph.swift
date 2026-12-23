@@ -67,7 +67,25 @@ final class SingletonGraph {
         delegate: pinnedSessionDelegate,
         delegateQueue: nil
     )
-    lazy var httpClient = HTTPClient.pinned(session: relaySession, delegate: pinnedSessionDelegate)
+    lazy var httpClient = HTTPClient.pinned(session: relaySession, delegate: pinnedSessionDelegate).watched(by: accountAccess)
+    /// Asks the server on the session itself, never through `httpClient`, which it can stop.
+    lazy var accountAccess: AccountAccess = {
+        let access = AccountAccess(
+            defaults: userDefaults,
+            phone: { [securePairingStore] in securePairingStore.signedInPhone },
+            credentials: { [securePairingStore] in
+                guard let pairing = (try? securePairingStore.loadActivePairing()) ?? nil, pairing.signIn != nil else { return nil }
+                return pairing
+            },
+            transport: { [relaySession] in try await relaySession.data(for: $0) }
+        )
+        access.erase = { [weak self] in
+            guard let self, AppEnvironment.shared.graph === self else { return }
+            await AppEnvironment.shared.eraseRemovedAccount()
+        }
+        access.onLifted = { NotificationCenter.default.post(name: .kyPostPaired, object: nil) }
+        return access
+    }()
     lazy var nativeRegistrationClient = NativeRegistrationClient(httpClient: httpClient)
     lazy var pushNotificationClient = PushNotificationClient(httpClient: httpClient)
     lazy var mfaResponseClient = MfaResponseClient(httpClient: httpClient)

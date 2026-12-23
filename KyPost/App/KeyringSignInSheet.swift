@@ -90,6 +90,7 @@ extension KeyringSignInCoordinator {
         coordinator.closeSheet = { sheet.close() }
         coordinator.deviceName = { UIDevice.current.name }
         coordinator.onSaved = {
+            SingletonGraph.shared.accountAccess.signedIn()
             SingletonGraph.shared.deviceRegistrationService.signInSaved()
             // The push token, the key report and the old phone: the same work as opening the app.
             PushLifecycle.onForeground()

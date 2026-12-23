@@ -96,6 +96,10 @@ Domain.
   `recheckEncryptionSetup` (Check again, iOS `scenePhase` active, macOS
   `didBecomeActive`) makes one inbox request; only success lifts the hold.
   Never touch the pairing, keys or cache for it; `forgetAccount` clears it.
+- **Paused access (iOS):** `AccessPausedView` covers the shell the same way while
+  `AccountAccess.pause` is set, and VoiceOver skips what it covers. An open compose sheet
+  stays above it and offers the sign-in itself (`AccessPausedRows`), so an unsent message
+  need not be closed. Settings stays reachable, for Remove Pairing.
 - **An unpaired Mac says exactly how to pair** (`PairingInstructions`): on the
   web, Settings → Security → Devices → Pair a new device → Pair this device,
   which opens a `kypost://native-pair` link. The wording follows KyPost-Server

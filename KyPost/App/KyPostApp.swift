@@ -223,6 +223,11 @@ struct KyPostApp: App {
                 if let notice = environment.wipeNotice {
                     SecurityWipeNoticeBanner(result: notice, removal: graph.phoneRemoval) { environment.dismissWipeNotice() }
                 }
+#if os(iOS)
+                if let notice = environment.removedNotice {
+                    AccountRemovedBanner(message: notice) { environment.removedNotice = nil }
+                }
+#endif
                 if !graph.phoneRemoval.needingUnlock.isEmpty {
                     FinishRemovingPhoneBanner(removal: graph.phoneRemoval)
                 }
@@ -245,6 +250,13 @@ struct KyPostApp: App {
                     }
                 }
             }
+#if os(iOS)
+            // What is hidden is not read aloud either.
+            .accessibilityHidden(graph.accountAccess.pause != nil)
+            .overlay {
+                if let pause = graph.accountAccess.pause { AccessPausedView(access: graph.accountAccess, pause: pause) }
+            }
+#endif
 #if os(macOS)
             .onReceive(NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification)) { _ in
                 Task { await graph.inboxViewModel.recheckEncryptionSetup() }

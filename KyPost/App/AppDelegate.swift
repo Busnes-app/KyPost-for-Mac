@@ -128,6 +128,7 @@ enum PushLifecycle {
         // Gate the sync side, not just the pixels: nothing runs until the
         // user unlocks (onUnlock re-enters here).
         guard !graph.appLockManager.isLocked else { return }
+        if graph.accountAccess.pause != nil { Task { await graph.accountAccess.check() } }
         if let token = graph.pushSettingsStore.lastDeviceToken {
             Task {
                 await graph.deviceRegistrationService.reregisterIfPaired(deviceToken: token)

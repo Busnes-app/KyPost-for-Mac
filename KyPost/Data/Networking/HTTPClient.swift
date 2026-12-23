@@ -233,6 +233,24 @@ final class HTTPClient: Sendable {
         self.streamTransport = streamTransport
     }
 
+    /// This client with every request and answer passed by `access`, which stops what has to wait and reads refusals.
+    func watched(by access: AccountAccess) -> HTTPClient {
+        HTTPClient(
+            transport: { [transport] request in
+                try await access.admit(request)
+                let (body, response) = try await transport(request)
+                await access.saw(body, response, for: request)
+                return (body, response)
+            },
+            streamTransport: { [streamTransport] request, limit in
+                try await access.admit(request)
+                let (body, response) = try await streamTransport(request, limit)
+                await access.saw(body, response, for: request)
+                return (body, response)
+            }
+        )
+    }
+
     /// Streams a response and refuses one that exceeds `limit`.
     ///
     /// `session.data(for:)` buffers the whole body before returning, so a size

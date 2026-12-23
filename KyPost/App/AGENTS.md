@@ -113,6 +113,10 @@ marker, and deletes the old pairing itself only when it was a sign-in. While an
 erase is owed, pairing another account runs the teardown first
 (`previousKeyRemains`), or the next launch would run it over the new account.
 
+**A phone the server removed** (`eraseRemovedAccount`, called only by `AccountAccess`)
+runs the same exit with the contacts, then rebuilds the graph so every open screen,
+compose included, closes, and says why once (`removedNotice`).
+
 **The pairing being left is retired, not just outlived.** A replacement keeps
 the old pairing readable until the new one is saved, so each teardown step
 that moves its own session or epoch (`MailRepository.forgetAccount`,

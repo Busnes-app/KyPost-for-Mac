@@ -1175,6 +1175,15 @@ staging build alone until hosted Mail has passed its end-to-end tests there.
 - **A signed-in phone keeps its push token current through `POST /api/notifications/native/refresh`**
   with its own credentials (`DeviceRegistrationService.reregisterIfPaired`), never through
   `native/register`: it has no pairing token. The reply changes nothing in the pairing.
+- **A refusal of a signed-in phone is judged by `AccountAccess` alone.** It wraps the graph's
+  `HTTPClient` and acts on `code`, never the status or text (KyPost-Server
+  `docs/CLIENTS-AND-PUSH.md`). `session_expired`, `device_revoked` and `org_not_active` pause
+  at once; a `401` without a code only asks. The pause names its phone, outlives a relaunch,
+  hides mail and stops every request but `native/deregister` and `/api/mfa/`. The check asks
+  two routes past the client: both `device_revoked` erase
+  (`AppEnvironment.eraseRemovedAccount`), both recognised lift, and a changed or locked
+  credential ends it. **Nothing else deletes anything** (owner decision, 22 December 2026).
+  Phones paired by QR or link, and macOS, are not judged.
 - **A key that came and does not open is a failed sign-in,** never one without a key.
   A code without a key keeps the stored key only when its sealed account matches the
   binding, it opens the server's current keyring and the fingerprint matches; it is

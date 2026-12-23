@@ -313,6 +313,26 @@ final class AppEnvironment {
         return result
     }
 
+    /// Told once that the server had removed this phone.
+    var removedNotice: String?
+
+    /// The server confirmed that this phone, or its person, was removed (`AccountAccess`): everything of the account
+    /// goes, contacts too. The new graph closes every screen, a message being written among them.
+    func eraseRemovedAccount() async {
+        let old = graph
+        let (result, contactsNote) = await old.makeAccountExit().run(.unpairAndContacts)
+        if result != .complete { wipeNotice = result }
+        do {
+            try rebuild(makeGraph: makeGraphAfterWipe)
+            graph.phoneRemoval.keepNotice(from: old.phoneRemoval)
+        } catch {
+            Log.app.error("Could not rebuild the graph after removing the account: \(error.localizedDescription)")
+        }
+        let removed = String(localized: "This phone was removed from your \(Brand.name) account, so its mail and contacts were erased here.")
+        removedNotice = [removed, contactsNote].compactMap { $0 }.joined(separator: " ")
+        await graph.phoneRemoval.run()
+    }
+
     /// Where the startup wipe check has got to.
     ///
     /// The check is a **gate**, and `.pending` exists so it can be used as one:

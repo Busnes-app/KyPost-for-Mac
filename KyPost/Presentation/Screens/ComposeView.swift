@@ -341,6 +341,9 @@ struct ComposeView: View {
 
     @ViewBuilder
     private var attachmentsAndNotices: some View {
+#if os(iOS)
+        AccessPausedRows()
+#endif
         if let notice = viewModel.accountLeftNotice {
             messageLine(notice, color: theme.ink)
             HStack {
