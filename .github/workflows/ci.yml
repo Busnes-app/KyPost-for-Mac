@@ -136,6 +136,9 @@ jobs:
             -destination 'platform=macOS' \
             CODE_SIGNING_ALLOWED=NO
 
+      - name: Go opens what the app seals (X-Wing)
+        run: scripts/check-xwing-interop.sh
+
   no-binaries:
     # Ubuntu, not macOS: the guards need only git, file and python3.
     if: github.event.pull_request.draft != true

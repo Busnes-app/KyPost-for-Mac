@@ -353,8 +353,28 @@ extension SpecAPqcTests {
         XCTAssertFalse(XWingCrypto.isValidPublicKey(publicKey.dropLast()))
         XCTAssertFalse(XWingCrypto.isValidPublicKey(publicKey + [0]))
         XCTAssertThrowsError(try XWingCrypto.publicKey(seed: seed.dropLast()))
-        // A low-order X25519 share cannot be sealed to.
-        XCTAssertThrowsError(try XWingCrypto.seal(publicKey: publicKey.prefix(1184) + Data(count: 32), info: Self.label, plaintext: Data()))
+    }
+
+    /// Every X25519 share of low order, and each again with the top bit X25519 ignores.
+    func testXWingRefusesLowOrderX25519Shares() throws {
+        let publicKey = try XWingCrypto.publicKey(seed: XWingCrypto.generateSeed())
+        let ones = String(repeating: "ff", count: 30)
+        let shares = [
+            String(repeating: "00", count: 32), "01" + String(repeating: "00", count: 31),
+            "e0eb7a7c3b41b8ae1656e3faf19fc46ada098deb9c32b1fd866205165f49b800",
+            "5f9c95bca3508c24b1d0b1559c83ef5b04445cc4581c8e86d8224eddd09f1157",
+            "ec" + ones + "7f", "ed" + ones + "7f", "ee" + ones + "7f", // p - 1, p, p + 1
+        ]
+        for share in shares {
+            let digits = Array(share)
+            let low = Data(stride(from: 0, to: 64, by: 2).map { UInt8(String(digits[$0...$0 + 1]), radix: 16)! })
+            for topBit in [0, 0x80] as [UInt8] {
+                let bad = publicKey.prefix(1184) + low.dropLast() + [low[31] | topBit]
+                XCTAssertFalse(XWingCrypto.isValidPublicKey(bad), "\(share) \(topBit)")
+                XCTAssertThrowsError(try XWingCrypto.seal(publicKey: bad, info: Self.label, plaintext: Data()), "\(share) \(topBit)")
+            }
+        }
+        XCTAssertTrue(XWingCrypto.isValidPublicKey(publicKey))
     }
 
     func testXWingRefusesOtherFramingAndUnlabelledInfo() throws {

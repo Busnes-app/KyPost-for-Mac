@@ -7,6 +7,8 @@ Own the Go bridge and the XCFramework consumed by the Swift app.
 ## Ownership
 
 - `KyPostCrypto/` owns the gomobile-compatible `pqc` boundary and shared public fixtures.
+- `XWingInterop/` is test-only: `scripts/check-xwing-interop.sh` (macOS 26, CI's `macos-build`) has
+  ky-primitives open what the app's `XWingCrypto.swift` seals. Nothing here ships.
 - `GopenPGP/Package.swift` points to the generated local framework.
 - `.github/scripts/build-gopenpgp.sh` builds it. `run-xcodebuild.sh` invokes the build.
 - Xcode Cloud runs `ci_scripts/ci_post_clone.sh` to install checksum-pinned Go 1.27.5 and build the
