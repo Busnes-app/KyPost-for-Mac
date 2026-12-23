@@ -300,7 +300,7 @@ private let params = PairingParams(sub: "u1", srv: server, pt: "pt-1")
             pairingToken: "pt-old", lastDeviceId: "dev-old", pairedAt: Date()
         ))
         let teardowns = Box(0)
-        env.service.onAccountReplaced = {
+        env.service.onAccountReplaced = { _ in
             teardowns.mutate { $0 += 1 }
             return true
         }

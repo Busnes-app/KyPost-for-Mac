@@ -72,8 +72,14 @@ final class DeviceRegistrationService {
     /// account (another `sub` or server), so the previous account's
     /// account-scoped state is erased as an unpair would. Wired by
     /// SingletonGraph to `AccountTeardown`, the list unpair runs; nil in tests.
-    /// Returns false when a step failed: the new pairing is then not stored.
-    var onAccountReplaced: (@MainActor () async -> Bool)?
+    /// Gets the account about to be paired. Returns false when a step failed:
+    /// the new pairing is then not stored.
+    var onAccountReplaced: (@MainActor (MailAccount) async -> Bool)?
+
+    /// Before the same account's pairing is written again. A write the
+    /// Keychain refuses leaves the phone unpaired, and what only this phone
+    /// has must then still name its owner.
+    var willSaveAgain: (MailAccount) -> Void = { _ in }
 
     /// Whether an account that was unpaired may have left its encryption key,
     /// or any other data nobody is named for, here. The unpair already dropped its pairing, so this
@@ -580,7 +586,7 @@ final class DeviceRegistrationService {
         // new account. The previous pairing stays, so a retry runs the
         // teardown again.
         let previousAccountRemains = RegistrationOutcome.failure(String(localized: "Registered, but this device could not erase the previous account's data, so the new pairing was not saved. Try again."))
-        if replacesAccount, let onAccountReplaced, !(await onAccountReplaced()) {
+        if replacesAccount, let onAccountReplaced, !(await onAccountReplaced(MailAccount(sub: params.sub, srv: params.srv))) {
             return previousAccountRemains
         }
         if let cancelled = cancellation(of: attempt) { return cancelled }
@@ -604,6 +610,7 @@ final class DeviceRegistrationService {
             )
             let save = { try self.securePairingStore.savePairing(pairing, pinnedSpkiHash: pin) }
             if isSameAccount {
+                willSaveAgain(MailAccount(pairing))
                 try save()
             } else if try !whileNoKeyRemains(save) {
                 // The old account's pairing is readable until this one is

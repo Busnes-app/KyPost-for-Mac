@@ -121,7 +121,9 @@ name nobody. `SingletonGraph.holdsUnownedData` finds them, and the exit runs und
 before a pairing (`previousKeyRemains`). A signature or pins alone count only until
 `account.ownersChecked` is set: later ones were written by the person using the
 unpaired device. A store that would not open is left at launch, because it may hold
-contacts the person kept, and goes before the next account.
+contacts the person kept, and goes before the next account. Known limits: a new iPhone
+restored from an older version's backup has no pairing, so its signature and pins go; and
+a Mac app signed by another team cannot see the pairing at all.
 
 **A phone the server removed** (`eraseRemovedAccount`, called only by `AccountAccess`)
 runs the same exit with the contacts, then rebuilds the graph so every open screen,

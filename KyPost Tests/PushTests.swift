@@ -475,7 +475,7 @@ private func makePairing(lastDeviceId: String? = "dev-1", deviceSecret: String =
         let json = #"{"ok": true, "deviceId": "dev-7", "deviceSecret": "s-7"}"#
         let env = try makeEnvironment(client: stubClient(json: json), paired: true)
         let subsSeen = Box<[String?]>([])
-        env.service.onAccountReplaced = { [pairingStore = env.pairingStore] in
+        env.service.onAccountReplaced = { [pairingStore = env.pairingStore] _ in
             // Still the previous pairing: the hook runs before the save.
             subsSeen.mutate { $0.append(try? pairingStore.loadPairing()?.sub) }
             return true
@@ -499,7 +499,7 @@ private func makePairing(lastDeviceId: String? = "dev-1", deviceSecret: String =
         let json = #"{"ok": true, "deviceId": "dev-7", "deviceSecret": "s-7"}"#
         let env = try makeEnvironment(client: stubClient(json: json), paired: true)
         let runs = Box(0)
-        env.service.onAccountReplaced = {
+        env.service.onAccountReplaced = { _ in
             runs.mutate { $0 += 1 }
             return runs.value > 1
         }
@@ -724,7 +724,7 @@ private func makePairing(lastDeviceId: String? = "dev-1", deviceSecret: String =
         )
         env.pairingStore.secretGate = gate
         let replaced = Box(false)
-        env.service.onAccountReplaced = { replaced.mutate { $0 = true }; return true }
+        env.service.onAccountReplaced = { _ in replaced.mutate { $0 = true }; return true }
 
         let outcome = await env.service.reregisterIfPaired(deviceToken: "t2")
 
@@ -753,7 +753,7 @@ private func makePairing(lastDeviceId: String? = "dev-1", deviceSecret: String =
             client: client, pairingStore: pairingStore, settings: PushSettingsStore(defaults: defaults)
         )
         let replaced = Box(false)
-        service.onAccountReplaced = { replaced.mutate { $0 = true }; return true }
+        service.onAccountReplaced = { _ in replaced.mutate { $0 = true }; return true }
 
         let refresh = Task { await service.reregisterIfPaired(deviceToken: "t2") }
         await gate.waitUntilHolding()
@@ -873,7 +873,7 @@ private func makePairing(lastDeviceId: String? = "dev-1", deviceSecret: String =
         let env = try makeEnvironment(client: stubClient(json: json), paired: true, observed: "hash-renewed")
         try env.pairingStore.setPinnedSpkiHash("hash-old", forHost: relayHost)
         let replaced = Box(false)
-        env.service.onAccountReplaced = { replaced.mutate { $0 = true }; return true }
+        env.service.onAccountReplaced = { _ in replaced.mutate { $0 = true }; return true }
 
         var pinned = params
         pinned.pin = "hash-renewed"

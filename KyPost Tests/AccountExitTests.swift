@@ -519,7 +519,7 @@ import UserNotifications
     @Test func aReplacementCutOffLeavesNoOldPairing() async throws {
         let graph = try makeGraph()
         try await fill(graph)
-        #expect(await graph.deviceRegistrationService.onAccountReplaced?() == true)
+        #expect(await graph.deviceRegistrationService.onAccountReplaced?(MailAccount(sub: "someone else", srv: server)) == true)
         let environment = try launch()
         await environment.enforceWipeAtStartupOnce()
         #expect(environment.startupWipeVerdict == .settled(nil))

@@ -400,12 +400,13 @@ final class SingletonGraph {
         // Pairing another account over this one erases what the previous
         // account left here, exactly as an unpair does. Weak: the graph owns
         // the service.
-        service.onAccountReplaced = { [weak self] in
+        service.onAccountReplaced = { [weak self] next in
             // The kept contacts are the account being left's; the next sync
             // asks before uploading them to the new one (owner Q1).
             self?.contactSyncRepository.recordAccountIfUnknown()
-            return await self?.replaceAccount() ?? false
+            return await self?.replaceAccount(with: next) ?? false
         }
+        service.willSaveAgain = { [mailSignatureStore] in mailSignatureStore.keptFor = $0 }
         // An erase still owed would run at the next launch, over the new account: finish it first.
         service.previousKeyRemains = { [weak self] in
             guard let self else { return true }
@@ -549,14 +550,18 @@ final class SingletonGraph {
     /// The teardown before another account's pairing is saved over this one, under the marker an unpair uses. A
     /// signed-in phone's pairing goes too, once the record for the server is written; one paired by QR stays
     /// until the new one replaces it, so a failed pairing can be tried again.
-    private func replaceAccount() async -> Bool {
+    /// What is kept here for the very person now pairing stays.
+    private func replaceAccount(with next: MailAccount) async -> Bool {
+        let isTheirs = mailSignatureStore.keptFor == next
+        var teardown = makeAccountTeardown()
+        teardown.keepsWhatOnlyThisPhoneHas = isTheirs
         let record = AccountExit.removalRecord(securePairingStore)
         var steps = [
             WipeStep("phoneRemoval") { [phoneRemoval] in
                 if let record { phoneRemoval.remember(record) }
             },
-            WipeStep(AccountExit.Step.account) { [weak self] in
-                guard await self?.makeAccountTeardown().run() == true else {
+            WipeStep(AccountExit.Step.account) { [teardown] in
+                guard await teardown.run() else {
                     throw WipeStepFailure("some of the account's data is still here")
                 }
             },
@@ -564,7 +569,7 @@ final class SingletonGraph {
         if record != nil {
             steps.append(WipeStep(AccountExit.Step.pairing) { [securePairingStore] in try securePairingStore.clear() })
         }
-        let result = await securityWipe.run(steps: steps, owed: .unpair)
+        let result = await securityWipe.run(steps: steps, owed: isTheirs ? .signIn : .unpair)
         if record != nil { Task { [phoneRemoval] in await phoneRemoval.run() } }
         return result == .complete
     }

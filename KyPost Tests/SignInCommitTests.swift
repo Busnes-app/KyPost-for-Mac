@@ -394,7 +394,7 @@ import Testing
         // Paired by QR instead: that erases it first.
         let byLink = try await stoppedHalfway()
         #expect(await byLink.deviceRegistrationService.previousKeyRemains())
-        #expect(await byLink.deviceRegistrationService.onAccountReplaced?() == true)
+        #expect(await byLink.deviceRegistrationService.onAccountReplaced?(MailAccount(sub: "someone else", srv: server)) == true)
         #expect(byLink.mailSignatureStore.signature.isEmpty && byLink.recipientPinStore.all().isEmpty)
         #expect(await !byLink.deviceRegistrationService.previousKeyRemains())
     }
@@ -406,6 +406,73 @@ import Testing
         _ = try await relaunch("no owner")
         let after = try makeGraph()
         #expect(after.mailSignatureStore.signature.isEmpty && after.recipientPinStore.all().isEmpty)
+    }
+
+    /// A phone paired by QR refreshes its registration, and the Keychain refuses one write: it is unpaired, but
+    /// what only it has still names its owner.
+    private func lostWhileRefreshing() async throws -> SingletonGraph {
+        let graph = try await prepare(.signedIn, account: nil)
+        try await writeByHand(graph)
+        try await fillMail()
+        graph.httpClient = stubClient(json: #"{"ok": true, "deviceId": "old", "deviceSecret": "s-2"}"#)
+        var refused = false
+        refuse { key in
+            guard key == "srv", !refused else { return false }
+            refused = true
+            return true
+        }
+        _ = await graph.deviceRegistrationService.reregisterIfPaired(deviceToken: "apns")
+        refuse(nil)
+        #expect(try refused && graph.securePairingStore.storedSignIn() == .none)
+        return graph
+    }
+
+    private func pairByLink(_ sub: String, on graph: SingletonGraph) async {
+        let connections = StubPairingConnections(client: stubClient(json: #"{"ok": true, "deviceId": "d", "deviceSecret": "s"}"#))
+        graph.deviceRegistrationService.makePairingConnection = { connections.make(host: $0, pin: $1) }
+        _ = await graph.deviceRegistrationService.pair(
+            params: PairingParams(sub: sub, srv: HostedMail.current.origin, pt: "pt"), deviceToken: "apns"
+        )
+        #expect((try? graph.securePairingStore.loadPairing())??.sub == sub)
+    }
+
+    @Test(arguments: [false, true])
+    func aRefusedRefreshKeepsWhatOnlyThisPhoneHas(relaunched: Bool) async throws {
+        var graph = try await lostWhileRefreshing()
+        if relaunched {
+            let environment = AppEnvironment(graph: try makeGraph())
+            await environment.enforceWipeAtStartupOnce()
+            #expect(environment.startupWipeVerdict == .settled(.complete))
+            #expect(try await mail.getFolder(folder: "INBOX").isEmpty)
+            graph = environment.graph
+        }
+        #expect(isKept(graph))
+        await pairByLink("u1", on: graph)
+        #expect(isKept(graph) && graph.securityWipe.owedErase == nil && !graph.enrollmentVault.mayHoldKey)
+        // Leaving on purpose still takes it.
+        _ = await graph.makeAccountExit().run(removingContacts: false)
+        #expect(graph.mailSignatureStore.signature.isEmpty && graph.recipientPinStore.all().isEmpty)
+    }
+
+    /// The erase before the same person's pairing is cut off: the next launch keeps their things too.
+    @Test func aCutOffReplacementStillKeepsThem() async throws {
+        let graph = try await lostWhileRefreshing()
+        vault.failRemoves = true
+        let me = MailAccount(sub: "u1", srv: HostedMail.current.origin)
+        #expect(await graph.deviceRegistrationService.onAccountReplaced?(me) == false)
+        #expect(graph.securityWipe.owedErase == .signIn)
+        vault.failRemoves = false
+        let environment = AppEnvironment(graph: try makeGraph())
+        await environment.enforceWipeAtStartupOnce()
+        #expect(environment.startupWipeVerdict == .settled(.complete) && isKept(environment.graph))
+    }
+
+    @Test func aRefusedRefreshLeavesNothingToSomeoneElse() async throws {
+        let graph = try await lostWhileRefreshing()
+        await pairByLink("u2", on: graph)
+        #expect(graph.mailSignatureStore.signature.isEmpty && graph.recipientPinStore.all().isEmpty)
+        #expect(graph.mailSignatureStore.keptFor == nil)
+        #expect(try await mail.getFolder(folder: "INBOX").isEmpty)
     }
 
     /// Any error, not only a Keychain that is not open yet, leaves everything closed until it answers.

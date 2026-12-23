@@ -11,7 +11,9 @@
 - **An interrupted unpair finishes by itself.** If the app is closed or something cannot be
   erased while you unpair, the next start finishes the job before anything opens. Contacts
   you chose to keep stay. Notifications and background checks wait for that as well.
-  Data that an interrupted unpair in an older version left behind is erased too.
+  Data that an interrupted unpair in an older version left behind is erased too. On a new
+  iPhone restored from an older version's backup, pair again, then set your signature and
+  verify your contacts' keys again.
 - **Unpairing removes the app's notifications** from Notification Center.
 - **A device key that could never work is refused when it arrives.** Some malformed X-Wing
   keys (a low-order X25519 half) passed the first check and failed only when the app tried

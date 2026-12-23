@@ -229,7 +229,7 @@ import Testing
         let graph = try makeGraph()
         try await seedMail(graph)
 
-        #expect(await graph.deviceRegistrationService.onAccountReplaced?() == true)
+        #expect(await graph.deviceRegistrationService.onAccountReplaced?(MailAccount(sub: "someone else", srv: server)) == true)
 
         #expect(try await graph.emailDAO.getFolder(folder: "INBOX").isEmpty)
         #expect(graph.mailCursorStore.cursor(pairingId: "u1", folder: "INBOX") == "")
@@ -446,8 +446,8 @@ import Testing
         let service = graph.deviceRegistrationService
         let teardown = try #require(service.onAccountReplaced)
         let vault = graph.enrollmentVault
-        service.onAccountReplaced = {
-            let erased = await teardown()
+        service.onAccountReplaced = { _ in
+            let erased = await teardown(MailAccount(sub: "someone else", srv: server))
             try? vault.store(
                 privateKey: Data("-----BEGIN PGP PRIVATE KEY BLOCK-----".utf8),
                 identityFingerprint: "AABBCCDDEEFF00112233445566778899AABBCCDD"
@@ -505,8 +505,8 @@ import Testing
         let service = graph.deviceRegistrationService
         let teardown = try #require(service.onAccountReplaced)
         let stored = Box(false)
-        service.onAccountReplaced = { [unowned graph] in
-            let erased = await teardown()
+        service.onAccountReplaced = { [unowned graph] _ in
+            let erased = await teardown(MailAccount(sub: "someone else", srv: server))
             stored.value = self.lateEnrollment(graph)() == nil
             return erased
         }
@@ -540,8 +540,8 @@ import Testing
         let teardown = try #require(service.onAccountReplaced)
         let outcome = Box<EnrollmentSealerError?>(nil)
         let done = DispatchSemaphore(value: 0)
-        service.onAccountReplaced = { [unowned graph] in
-            let erased = await teardown()
+        service.onAccountReplaced = { [unowned graph] _ in
+            let erased = await teardown(MailAccount(sub: "someone else", srv: server))
             let enroll = self.lateEnrollment(graph)
             // The last item the check reads: the record was already absent.
             items.beforeRead = { key in
@@ -581,7 +581,7 @@ import Testing
         let service = graph.deviceRegistrationService
         let teardown = try #require(service.onAccountReplaced)
         let erased = Box(false)
-        service.onAccountReplaced = { erased.value = true; return await teardown() }
+        service.onAccountReplaced = { _ in erased.value = true; return await teardown(MailAccount(sub: "someone else", srv: server)) }
         guard case .success = await pairAnotherAccount(graph) else {
             Issue.record("Expected the pairing to be stored")
             return

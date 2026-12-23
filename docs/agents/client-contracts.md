@@ -1106,6 +1106,14 @@ Port of KyPost Android's `signon/`; status mapping and texts mirror it.
   directly, so registration, pinning and secret storage stay single-path.
 - macOS has no sign-on: no App Group, no entry, no return handling.
 
+### Release checklist
+
+1. **Before any release: update a real iPhone over the installed older release.** The
+   pairing, mail, signature and verified keys must still be there. Tests rebuild that state
+   with test storage only.
+2. Before a release offers the Krotri Account sign-in: KyPost-Server#1021 runs on every
+   hosted Mail replica.
+
 ### Krotri Account sign-in, the key handoff (`Domain/SignOn/KeyringHandoff.swift`)
 
 Contract: KyIdentity-server `docs/KEYRING.md` and
@@ -1137,9 +1145,6 @@ staging build alone until hosted Mail has passed its end-to-end tests there.
   `keyringDelivered` (unlocked with the Emergency Kit). A reply without the field is from
   a server older than KyPost-Server#1021: nobody signs in, the text says so, and the phone
   that server made is recorded for removal first.
-- **Before a release offers this sign-in:** KyPost-Server#1021 must run on every hosted
-  Mail replica, and an update over an installed older release must have been tried on a
-  real iPhone (pairing, mail, signature and verified keys still there).
 - `openEnvelope` opens a `keyring/1:` value (`mail-keyring`) with the app key.
 - `KeyringAttempt`'s seed and verifier stay in memory, and `KeyringBinding` holds
   the spent code and nonce. Never log or store any of them.
@@ -1174,8 +1179,9 @@ staging build alone until hosted Mail has passed its end-to-end tests there.
 - **A sign-in that stops halfway loses nothing the person wrote.** The signature and the
   keys verified by QR exist only on this phone, so that erase keeps them, with the
   contacts and their unsent changes. `MailSignatureStore.keptFor` names their owner:
-  another account's sign-in or a pairing by QR clears them first, and without a name they
-  go. Every other way of leaving clears them. A new store of something typed here and held
+  another account's sign-in or pairing clears them first, and without a name they go.
+  Re-registering the same account names it too before the pairing is written again, so a
+  refused Keychain write, which leaves the phone unpaired, costs nothing typed here. Every other way of leaving clears them. A new store of something typed here and held
   nowhere else must follow the same rule (`AccountTeardown.keepsWhatOnlyThisPhoneHas`).
 - **The attempt is `KeyringSignInCoordinator`**, at app scope. One at a time, with a
   number (`epoch`) that a reset, unpair, wipe, Hostile Location Protection switch,
