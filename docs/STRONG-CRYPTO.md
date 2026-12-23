@@ -118,8 +118,9 @@ The simulator run is the evidence.
 
 ## Spec A P2/P3 read support
 
-The source-bound Go bridge uses ky-primitives v0.11.0 for X-Wing HPKE. It does
-not implement a KEM or hybrid combiner. The app reads v6 PKESK/SEIPDv2 and RFC
+X-Wing HPKE is Apple's CryptoKit (`Domain/Security/XWingCrypto.swift`); KyPost does
+not implement a KEM or hybrid combiner. It adds the FIPS 203 encapsulation key check,
+which CryptoKit does not make when it parses a public key. The app reads v6 PKESK/SEIPDv2 and RFC
 9980 ID 35, and verifies ML-DSA-65+Ed25519 (ID 30) through GopenPGP 3.5.2.
 User ID certification and subkey binding checks stay in go-crypto; a v6 direct-key
 signature does not authenticate an appended identity. V1 and dual-active v2 rings

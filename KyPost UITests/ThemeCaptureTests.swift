@@ -6,7 +6,7 @@
 //  in one theme and writes the inbox and the theme settings screen as PNGs to
 //  KYPOST_CAPTURE_DIR (default /tmp/theme-shots) on the host. Skips unless
 //  KYPOST_SCREENSHOTS=1. KYPOST_THEME_ARGS holds extra launch arguments,
-//  separated by `|` (`-theme.pair|busnes-pair|-theme.mode|dark`): they land
+//  separated by `|` (`-theme.pair|heather-pair|-theme.mode|dark`): they land
 //  in the argument domain, which the demo's isolated defaults read through.
 //  KYPOST_CAPTURE_PREFIX names the files; KYPOST_ORIENTATION is `landscape`,
 //  `keep` (the iPhone Duo, whose pose is set by hand) or portrait.

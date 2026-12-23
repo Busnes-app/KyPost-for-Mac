@@ -46,7 +46,7 @@ Before changing a wire shape, read the server contract and both native implement
 Install Go 1.27.x alongside Xcode 26, then run
 `.github/scripts/build-gopenpgp.sh` before opening the project or invoking
 xcodebuild directly. `.github/scripts/run-xcodebuild.sh` runs it automatically.
-The generated local XCFramework is ignored. GopenPGP and the X-Wing bridge
+The generated local XCFramework is ignored. GopenPGP and KyPost's bridge
 share one Go runtime; source dependencies are pinned in `Dependencies/`.
 
 On Linux, run `cd Dependencies/KyPostCrypto && go test -race ./...`.

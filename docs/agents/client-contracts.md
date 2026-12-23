@@ -430,7 +430,7 @@ Device envelopes (KyPost-Server #199/#201/#210):
   `ServerPgpFixtures` (`device-envelope-hpke.json`, the CFRG entry),
   `HPKEDeviceEnvelopeTests`.
 - **v6 uses X-Wing** (KEM 0x647A, HKDF-SHA256, AES-256-GCM) through
-  ky-primitives v0.11.0; exactly 1120 encapsulation bytes. SAS v2 binds the
+  CryptoKit, in ky-primitives `xwing`'s version 1 framing; exactly 1120 encapsulation bytes. SAS v2 binds the
   domain and all 1216 public-key bytes; legacy SAS v1 is unchanged.
 - **v2 rings** use `active: {v4, v6}`. Both must be present primary members;
   sending stays on v4 until P4's split-delivery path. All members decrypt.
@@ -1238,11 +1238,11 @@ an event only when asked and syncs no calendar.
 
 - **Display names come from the suite brand config, never a literal.**
   `Brand/brand.json` and `Brand/brand-build.json` are copies from ky-ui
-  (86e6249), with `strings.operatorLine` from ky-ui 0.19.1. `scripts/generate-brand.py` writes
+  (a24f350, 0.22.0), Krotri profile. `scripts/generate-brand.py` writes
   `Brand/Brand.xcconfig` (`KY_BRAND_NAME`, `KY_BRAND_LAUNCHER_LABEL`; the
   project-level base configuration), `KyPost/en.lproj/InfoPlist.strings` and
   `KyPost/App/Brand.swift` from `brand-build.json`; all are committed, and CI's `no-binaries` job runs it
-  with `--check`. Refresh: copy ky-ui's `src/brand.json`, run
+  with `--check`. Refresh: copy ky-ui's `src/brand-krotri.json` to `Brand/brand.json`, run
   `node <ky-ui>/scripts/brand.mjs Brand/brand.json > Brand/brand-build.json`,
   then the script.
 - Swift text names the product as `\(Brand.name)` (other suite products:

@@ -16,59 +16,66 @@ import Testing
 // MARK: - Palette contract
 
 @Suite struct ThemePaletteTests {
-    /// ky-ui `THEME_PAIRS`: IDs are saved, so their spelling is contract.
+    /// ky-ui `pairsForBrand('krotri')`: IDs are saved, so their spelling is contract.
     @Test func pairsMatchKyUi() {
         #expect(AppTheme.pairs.map(\.id) == [
-            "busnes-pair", "matter-pair", "ocean-pair", "forest-pair", "ky-pair", "nord-pair",
+            "heather-pair", "matter-pair", "keystone-pair", "forest-pair", "damson-pair", "nord-pair",
         ])
-        #expect(AppTheme.pairs.map(\.name) == ["Busnes", "Matter", "Ocean", "Forest", "Ky", "Nord"])
+        #expect(AppTheme.pairs.map(\.name) == ["Heather", "Matter", "Keystone", "Forest", "Damson", "Nord"])
     }
 
-    @Test func defaultIsBusnes() {
-        #expect(AppTheme.defaultPair.id == "busnes-pair")
+    /// The brand build names the default pair, and does not offer Busnes.
+    @Test func defaultIsTheBrandsHeather() throws {
+        let url = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent()
+            .appendingPathComponent("Brand/brand-build.json")
+        let build = try #require(JSONSerialization.jsonObject(with: Data(contentsOf: url)) as? [String: Any])
+        #expect(AppTheme.defaultPair.id == "heather-pair")
+        #expect(AppTheme.defaultPair.id == build["defaultTheme"] as? String)
+        #expect(AppTheme.pair(id: "busnes-pair") == nil)
         #expect(AppTheme.pair(id: "tropics") == nil)
     }
 
-    /// Unchanged from before the pairs; `line` is the opaque composite of
-    /// the web's translucent value.
-    @Test func busnesHalvesAreUnchanged() {
-        let busnes = AppTheme.defaultPair
-        #expect(busnes.light == ThemePalette(
-            bg: 0xF8F6F0, panel: 0xFFFFFF, ink: 0x566461, inkStrong: 0x182326,
-            accent: 0xBF3F18, accentSoft: 0xFBF0EC, line: 0xCCCFCF, isLight: true
+    @Test func heatherMatchesKyUi() {
+        let heather = AppTheme.defaultPair
+        #expect(heather.light == ThemePalette(
+            bg: 0xF3F4F7, panel: 0xFFFFFF, ink: 0x4C5061, inkStrong: 0x1B1E2B,
+            accent: 0x5B4482, accentSoft: 0xECE8F5, line: 0xC8CBD6, isLight: true
         ))
-        #expect(busnes.dark == ThemePalette(
-            bg: 0x182326, panel: 0x1F2B2E, ink: 0xB3BCB8, inkStrong: 0xF2EFE8,
-            accent: 0xF5865F, accentSoft: 0x2B2622, line: 0x525A5B, isLight: false
+        #expect(heather.dark == ThemePalette(
+            bg: 0x1E212B, panel: 0x282C38, ink: 0xBCC1D4, inkStrong: 0xEFF1F7,
+            accent: 0xBAA6E3, accentSoft: 0x35314A, line: 0x43485C, isLight: false
         ))
     }
 
     /// Sampled from ky-ui `THEME_PALETTES` — the binding contract.
     @Test func spotCheckValuesAgainstKyUi() {
-        let ocean = AppTheme.pair(id: "ocean-pair")!
-        #expect(ocean.light.hex.accent == 0x1D5FA6)
-        #expect(ocean.dark.hex.bg == 0x0F1B24)
+        let keystone = AppTheme.pair(id: "keystone-pair")!
+        #expect(keystone.light.hex.accent == 0x4C42B3)
+        #expect(keystone.dark.hex.bg == 0x13141F)
         let matter = AppTheme.pair(id: "matter-pair")!
         #expect(matter.light.hex.accent == 0x805A39)
         #expect(matter.dark.hex.panel == 0x292725)
-        let ky = AppTheme.pair(id: "ky-pair")!
-        #expect(ky.dark.hex.bg == 0x10161E)
-        #expect(ky.light.hex.accent == 0x08758B)
+        let damson = AppTheme.pair(id: "damson-pair")!
+        #expect(damson.dark.hex.bg == 0x1D1D26)
+        #expect(damson.light.hex.accent == 0x882C5B)
         let nord = AppTheme.pair(id: "nord-pair")!
         #expect(nord.light.hex.bg == 0xECEFF4)
         #expect(nord.dark.accentSoft == Color(hex: 0x4A5B6B))
     }
 
     /// Status colours: the shared ones by the half's own scheme, Forest's
-    /// teal success, Nord's own, and the 12% tint over `panel`.
+    /// teal success, Damson's vermilion danger, Nord's own, and the 12% tint over `panel`.
     @Test func statusColoursMatchKyUi() {
-        let busnes = AppTheme.defaultPair
-        #expect(busnes.light.hex.danger == 0xA8174E)
-        #expect(busnes.light.hex.warning == 0x7A5F00)
-        #expect(busnes.light.hex.success == 0x267442)
-        #expect(busnes.dark.hex.danger == 0xFF8FB1)
-        #expect(busnes.dark.hex.warning == 0xFFD25E)
-        #expect(busnes.dark.hex.success == 0x86EFAC)
+        let heather = AppTheme.defaultPair
+        #expect(heather.light.hex.danger == 0xA8174E)
+        #expect(heather.light.hex.warning == 0x7A5F00)
+        #expect(heather.light.hex.success == 0x267442)
+        #expect(heather.dark.hex.danger == 0xFF8FB1)
+        #expect(heather.dark.hex.warning == 0xFFD25E)
+        #expect(heather.dark.hex.success == 0x86EFAC)
+        let damson = AppTheme.pair(id: "damson-pair")!
+        #expect(damson.light.hex.danger == 0xBD2315)
+        #expect(damson.dark.hex.danger == 0xFF9173)
         let forest = AppTheme.pair(id: "forest-pair")!
         #expect(forest.light.hex.success == 0x00737A)
         #expect(forest.dark.hex.success == 0x6EE0D0)
@@ -100,8 +107,8 @@ import Testing
         }
     }
 
-    /// Web buttonText: white on Busnes Light's orange, charcoal on Dark's.
-    @Test func busnesAccentsGetTheWebsButtonTextContrast() {
+    /// Web buttonText: white on Heather Light's violet, charcoal on Dark's.
+    @Test func heatherAccentsGetTheWebsButtonTextContrast() {
         #expect(AppTheme.defaultPair.light.hex.readableOnAccent == 0xFFFFFF)
         #expect(AppTheme.defaultPair.dark.hex.readableOnAccent == 0x1A1A1E)
     }
@@ -217,11 +224,11 @@ private func half(_ name: String) -> ThemePalette {
     }
 
     /// Secondary text and links stay derived, and the derivation still
-    /// matters: Busnes ink at 70% fails, and a link that reads keeps the accent.
+    /// matters: Heather ink at 70% fails, and a link that reads keeps the accent.
     @Test func derivedTextColoursStillEarnTheirPlace() {
-        let busnes = AppTheme.defaultPair.light.hex
-        #expect(Contrast.ratio(Contrast.mix(busnes.ink, over: busnes.bg, alpha: 0.7), busnes.bg) < 4.5)
-        #expect(busnes.link == 0xBF3F18)
+        let heather = AppTheme.defaultPair.light.hex
+        #expect(Contrast.ratio(Contrast.mix(heather.ink, over: heather.bg, alpha: 0.7), heather.bg) < 4.5)
+        #expect(heather.link == 0x5B4482)
     }
 }
 
@@ -302,25 +309,25 @@ private enum ColorDifference {
         return ThemeManager(defaults: defaults, systemScheme: system)
     }
 
-    @Test @MainActor func aFreshInstallIsBusnesFollowingTheSystem() {
+    @Test @MainActor func aFreshInstallIsHeatherFollowingTheSystem() {
         let light = manager(legacy: nil, system: .light)
-        #expect(light.pair.id == "busnes-pair")
+        #expect(light.pair.id == "heather-pair")
         #expect(light.mode == .system)
         #expect(light.preferredColorScheme == nil)
         #expect(light.palette == AppTheme.defaultPair.light)
         #expect(manager(legacy: nil, system: .dark).palette == AppTheme.defaultPair.dark)
     }
 
-    /// The owner's rule: an old Busnes Light or Dark keeps Busnes with that
-    /// half forced, whatever the system does.
-    @Test @MainActor func busnesLightAndDarkKeepTheirHalfForced() {
+    /// An old Busnes Light or Dark becomes Heather with that half forced,
+    /// whatever the system does.
+    @Test @MainActor func busnesLightAndDarkBecomeThatHeatherHalf() {
         let light = manager(legacy: "Busnes Light", system: .dark)
-        #expect(light.pair.id == "busnes-pair")
+        #expect(light.pair.id == "heather-pair")
         #expect(light.mode == .light)
         #expect(light.palette == AppTheme.defaultPair.light)
         #expect(light.preferredColorScheme == .light)
         let dark = manager(legacy: "Busnes Dark", system: .light)
-        #expect(dark.pair.id == "busnes-pair")
+        #expect(dark.pair.id == "heather-pair")
         #expect(dark.mode == .dark)
         #expect(dark.palette == AppTheme.defaultPair.dark)
     }
@@ -330,11 +337,7 @@ private enum ColorDifference {
     @Test(arguments: [
         ("Light Matter", "matter-pair", AppearanceMode.light),
         ("Dark Matter", "matter-pair", .dark),
-        ("White Cliffs", "ocean-pair", .light),
-        ("Ocean", "ocean-pair", .dark),
         ("Forest", "forest-pair", .dark),
-        ("Polished Ky", "ky-pair", .light),
-        ("Patina Ky", "ky-pair", .dark),
     ])
     @MainActor func survivingHalvesKeepTheirPair(_ legacy: String, _ pairID: String, _ mode: AppearanceMode) {
         let migrated = manager(legacy: legacy)
@@ -342,15 +345,16 @@ private enum ColorDifference {
         #expect(migrated.mode == mode)
     }
 
-    /// Everything removed, and anything unknown, resets to Busnes following
+    /// Everything removed, and anything unknown, resets to Heather following
     /// the system.
     @Test(arguments: [
         "Tropics", "Tropic Night", "Coffee", "Cyber Punk", "Neon Purple", "Space", "Sky", "Sun",
+        "White Cliffs", "Ocean", "Polished Ky", "Patina Ky",
         "Retired Theme", "",
     ])
-    @MainActor func removedPalettesResetToBusnesFollowingTheSystem(_ legacy: String) {
+    @MainActor func removedPalettesResetToHeatherFollowingTheSystem(_ legacy: String) {
         let migrated = manager(legacy: legacy, system: .dark)
-        #expect(migrated.pair.id == "busnes-pair")
+        #expect(migrated.pair.id == "heather-pair")
         #expect(migrated.mode == .system)
         #expect(migrated.palette == AppTheme.defaultPair.dark)
     }
@@ -363,16 +367,38 @@ private enum ColorDifference {
         let manager = ThemeManager(defaults: defaults, systemScheme: .light)
         #expect(defaults.string(forKey: ThemeManager.pairKey) == nil)
 
-        manager.setPair(AppTheme.pair(id: "ocean-pair")!)
+        manager.setPair(AppTheme.pair(id: "keystone-pair")!)
         manager.setMode(.dark)
-        #expect(manager.palette == AppTheme.pair(id: "ocean-pair")!.dark)
-        #expect(defaults.string(forKey: ThemeManager.pairKey) == "ocean-pair")
+        #expect(manager.palette == AppTheme.pair(id: "keystone-pair")!.dark)
+        #expect(defaults.string(forKey: ThemeManager.pairKey) == "keystone-pair")
         #expect(defaults.string(forKey: ThemeManager.modeKey) == "dark")
         #expect(defaults.string(forKey: ThemeManager.legacyKey) == "Coffee")
 
         let restored = ThemeManager(defaults: defaults, systemScheme: .light)
-        #expect(restored.pair.id == "ocean-pair")
+        #expect(restored.pair.id == "keystone-pair")
         #expect(restored.mode == .dark)
+    }
+
+    /// Heather took Busnes's place, so whoever had chosen it stays on the
+    /// default pair and keeps their light or dark choice.
+    @Test(arguments: AppearanceMode.allCases)
+    @MainActor func aSavedBusnesPairBecomesHeatherAndKeepsItsMode(_ mode: AppearanceMode) {
+        let defaults = freshDefaults()
+        defaults.set("busnes-pair", forKey: ThemeManager.pairKey)
+        defaults.set(mode.rawValue, forKey: ThemeManager.modeKey)
+        let manager = ThemeManager(defaults: defaults)
+        #expect(manager.pair.id == "heather-pair")
+        #expect(manager.mode == mode)
+    }
+
+    @Test(arguments: ["ocean-pair", "ky-pair"])
+    @MainActor func aRemovedPairResetsToHeatherFollowingTheSystem(_ id: String) {
+        let defaults = freshDefaults()
+        defaults.set(id, forKey: ThemeManager.pairKey)
+        defaults.set("dark", forKey: ThemeManager.modeKey)
+        let manager = ThemeManager(defaults: defaults)
+        #expect(manager.pair.id == "heather-pair")
+        #expect(manager.mode == .system)
     }
 
     @Test @MainActor func anUnknownSavedPairOrModeResets() {
@@ -381,13 +407,13 @@ private enum ColorDifference {
         defaults.set("dark", forKey: ThemeManager.modeKey)
         defaults.set("Ocean", forKey: ThemeManager.legacyKey)
         let unknownPair = ThemeManager(defaults: defaults)
-        #expect(unknownPair.pair.id == "busnes-pair")
+        #expect(unknownPair.pair.id == "heather-pair")
         #expect(unknownPair.mode == .system)
 
-        defaults.set("ky-pair", forKey: ThemeManager.pairKey)
+        defaults.set("damson-pair", forKey: ThemeManager.pairKey)
         defaults.set("sepia", forKey: ThemeManager.modeKey)
         let unknownMode = ThemeManager(defaults: defaults)
-        #expect(unknownMode.pair.id == "ky-pair")
+        #expect(unknownMode.pair.id == "damson-pair")
         #expect(unknownMode.mode == .system)
     }
 

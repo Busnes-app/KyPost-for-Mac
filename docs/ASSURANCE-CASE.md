@@ -74,7 +74,7 @@ app.
    X-Wing public key before it reaches the Keychain; its seed is wrapped by a
    Secure Enclave ML-KEM-768 key under user presence and kept in a passcode-set,
    ThisDeviceOnly Keychain item (`Domain/Security/DeviceAgreementKey.swift`).
-5. **Build → app.** GopenPGP and the ky-primitives X-Wing bridge are source-bound
+5. **Build → app.** GopenPGP and KyPost's packet-inspection bridge are source-bound
    through pinned, checksum-verified Go modules and imported by one app file,
    `Domain/Security/GopenPGPCrypto.swift` (and by its tests).
 

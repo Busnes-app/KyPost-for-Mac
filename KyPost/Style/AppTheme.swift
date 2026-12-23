@@ -2,14 +2,14 @@
 //  AppTheme.swift
 //  KyPost
 //
-//  The suite's six light/dark theme pairs (ky-ui 0.11.0 `THEME_PAIRS`,
-//  `src/themes.js` and `src/tokens.css`). Binding contract: every hex matches
+//  A Krotri build's six light/dark theme pairs (ky-ui 0.22.0
+//  `pairsForBrand('krotri')`, `src/themes.js` and `src/tokens.css`). Binding contract: every hex matches
 //  ky-ui — if a value changes there, port it the same day. Native palettes
 //  use bg/panel/ink/inkStrong/accent/line + accentSoft (the avatar gradient,
 //  STYLE_GUIDE §3) and the three status colours.
 //
 //  Every palette colour on the native clients is opaque. Where ky-ui's value
-//  is translucent (the Busnes `line`, Nord's `accentSoft`) the value here is
+//  is translucent (Nord's `accentSoft`) the value here is
 //  that colour composited onto `panel`.
 //
 //  Status colours (ky-ui 0.8.0) are per half and never the accent: danger is
@@ -220,18 +220,17 @@ enum AppearanceMode: String, CaseIterable, Identifiable, Sendable {
 }
 
 enum AppTheme {
-    /// The six pairs in display order — ky-ui `THEME_PAIRS`. Values are
-    /// ky-ui's `THEME_PALETTES` and the Busnes block of `tokens.css`.
+    /// The six pairs in display order. Values are ky-ui's `THEME_PALETTES`.
     static let pairs: [ThemePair] = [
         ThemePair(
-            id: "busnes-pair", name: "Busnes",
+            id: "heather-pair", name: "Heather",
             light: ThemePalette(
-                bg: 0xF8F6F0, panel: 0xFFFFFF, ink: 0x566461, inkStrong: 0x182326,
-                accent: 0xBF3F18, accentSoft: 0xFBF0EC, line: 0xCCCFCF, isLight: true
+                bg: 0xF3F4F7, panel: 0xFFFFFF, ink: 0x4C5061, inkStrong: 0x1B1E2B,
+                accent: 0x5B4482, accentSoft: 0xECE8F5, line: 0xC8CBD6, isLight: true
             ),
             dark: ThemePalette(
-                bg: 0x182326, panel: 0x1F2B2E, ink: 0xB3BCB8, inkStrong: 0xF2EFE8,
-                accent: 0xF5865F, accentSoft: 0x2B2622, line: 0x525A5B, isLight: false
+                bg: 0x1E212B, panel: 0x282C38, ink: 0xBCC1D4, inkStrong: 0xEFF1F7,
+                accent: 0xBAA6E3, accentSoft: 0x35314A, line: 0x43485C, isLight: false
             )
         ),
         ThemePair(
@@ -246,14 +245,14 @@ enum AppTheme {
             )
         ),
         ThemePair(
-            id: "ocean-pair", name: "Ocean",
+            id: "keystone-pair", name: "Keystone",
             light: ThemePalette(
-                bg: 0xF7F9FB, panel: 0xFFFFFF, ink: 0x2E4C63, inkStrong: 0x163246,
-                accent: 0x1D5FA6, accentSoft: 0xDDE9F7, line: 0xC7D6DF, isLight: true
+                bg: 0xF4F4F9, panel: 0xFFFFFF, ink: 0x4B4D63, inkStrong: 0x181926,
+                accent: 0x4C42B3, accentSoft: 0xEAE8FA, line: 0xCACAD9, isLight: true
             ),
             dark: ThemePalette(
-                bg: 0x0F1B24, panel: 0x152A36, ink: 0xB8D8E8, inkStrong: 0xE0F2FB,
-                accent: 0x6AA8E8, accentSoft: 0x1F3A55, line: 0x2F5567, isLight: false
+                bg: 0x13141F, panel: 0x1C1E2E, ink: 0xB5B8CF, inkStrong: 0xEFF0FA,
+                accent: 0xA59EFF, accentSoft: 0x28284A, line: 0x383A54, isLight: false
             )
         ),
         // Forest's success is teal: the shared green sits too close to its
@@ -271,15 +270,19 @@ enum AppTheme {
                 success: 0x6EE0D0
             )
         ),
+        // Damson's danger is vermilion: the shared crimson sits too close to
+        // its berry accent.
         ThemePair(
-            id: "ky-pair", name: "Ky",
+            id: "damson-pair", name: "Damson",
             light: ThemePalette(
-                bg: 0xEEF2F6, panel: 0xFFFFFF, ink: 0x475569, inkStrong: 0x0F172A,
-                accent: 0x08758B, accentSoft: 0xDAF2F4, line: 0xC2CDD8, isLight: true
+                bg: 0xF5F4F6, panel: 0xFFFFFF, ink: 0x504B57, inkStrong: 0x1F1B24,
+                accent: 0x882C5B, accentSoft: 0xF6E5EE, line: 0xCFC9D4, isLight: true,
+                danger: 0xBD2315
             ),
             dark: ThemePalette(
-                bg: 0x10161E, panel: 0x1B2530, ink: 0xAFBDCA, inkStrong: 0xE2E8F0,
-                accent: 0x6FC9CC, accentSoft: 0x203D41, line: 0x34414D, isLight: false
+                bg: 0x1D1D26, panel: 0x272733, ink: 0xC2BFD0, inkStrong: 0xF2F0F7,
+                accent: 0xE391C2, accentSoft: 0x412A3B, line: 0x454457, isLight: false,
+                danger: 0xFF9173
             )
         ),
         // Nord keeps its own status colours. Its accentSoft is ky-ui's
@@ -299,9 +302,15 @@ enum AppTheme {
     ]
 
     /// The one place the fallback lives: a fresh install, a saved pair this
-    /// build does not offer, and a removed palette all resolve to Busnes,
-    /// following the system.
+    /// build does not offer, and a removed palette all resolve to Heather,
+    /// Krotri's own pair, following the system.
     static let defaultPair = pairs[0]
+
+    /// The pair for a saved ID. Heather took the place of Busnes, the default
+    /// before it, so a saved Busnes keeps its light or dark choice.
+    static func savedPair(id: String) -> ThemePair? {
+        id == "busnes-pair" ? defaultPair : pair(id: id)
+    }
 
     static func pair(id: String) -> ThemePair? {
         pairs.first { $0.id == id }
@@ -309,19 +318,15 @@ enum AppTheme {
 
     /// What a name saved under `theme.selectedName` (the 17 single palettes
     /// before the pairs) becomes. A half that survives keeps its pair with
-    /// that half forced: the user fixed the mode by choosing it. Everything
-    /// removed resets to Busnes, following the system (ky-ui's rule).
+    /// that half forced: the user fixed the mode by choosing it. Busnes
+    /// became Heather. Everything removed resets to Heather, following the system (ky-ui's rule).
     static func migrate(legacyName: String) -> (pair: ThemePair, mode: AppearanceMode) {
         let halves: [String: (String, AppearanceMode)] = [
-            "Busnes Light": ("busnes-pair", .light),
-            "Busnes Dark": ("busnes-pair", .dark),
+            "Busnes Light": ("heather-pair", .light),
+            "Busnes Dark": ("heather-pair", .dark),
             "Light Matter": ("matter-pair", .light),
             "Dark Matter": ("matter-pair", .dark),
-            "White Cliffs": ("ocean-pair", .light),
-            "Ocean": ("ocean-pair", .dark),
             "Forest": ("forest-pair", .dark),
-            "Polished Ky": ("ky-pair", .light),
-            "Patina Ky": ("ky-pair", .dark),
         ]
         guard let (id, mode) = halves[legacyName], let pair = pair(id: id) else {
             return (defaultPair, .system)

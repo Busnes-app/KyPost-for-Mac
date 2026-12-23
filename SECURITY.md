@@ -241,7 +241,8 @@ is minted by the server at registration and returned exactly once.
   be opened on another device. Without a Secure Enclave there is no software
   fallback, except in the Simulator. The X-Wing key itself is not
   non-exportable: Apple's enclave ML-KEM key does not expose X-Wing HPKE,
-  and KyPost does not implement its own hybrid combiner. A device without a
+  and KyPost does not implement its own hybrid combiner; it uses CryptoKit's
+  X-Wing in software. A device without a
   passcode cannot enroll. Go and Swift wipe owned byte buffers; runtime key
   objects and temporary copies cannot be reliably erased.
 - The envelope must be RFC 9180 HPKE: v6 X-Wing, or legacy v4/v5 P-256,
