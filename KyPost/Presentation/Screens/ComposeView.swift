@@ -55,8 +55,12 @@ struct ComposeView: View {
     /// 600dp), measured against the sheet, not the window.
     nonisolated static let twoColumnMinimumWidth: CGFloat = 600
 
+    /// Told the message's account, as soon as it has one.
+    private let onAccount: (MailAccount) -> Void
+
     /// `draft` prefills reply/reply-all/forward compositions.
-    init(draft: ComposeDraft? = nil) {
+    init(draft: ComposeDraft? = nil, onAccount: @escaping (MailAccount) -> Void = { _ in }) {
+        self.onAccount = onAccount
         _viewModel = State(initialValue: ComposeViewModel(
             sendEmail: SingletonGraph.shared.sendEmailUseCase,
             contacts: SingletonGraph.shared.contactsViewModel,
@@ -188,6 +192,7 @@ struct ComposeView: View {
         // Its own modifier: inline, it pushed this body past what the
         // Xcode 26 type checker finishes in time.
         .modifier(UnthreadedSendAlert(viewModel: viewModel))
+        .modifier(AccountChangeWatch(viewModel: viewModel, onAccount: onAccount))
         // Every Send (button, ⌘↩) goes through `send`, which raises this for a
         // blank subject. Add Subject is the default, so a reflexive Return
         // goes back to editing rather than out. An alert, not a confirmation
@@ -336,6 +341,18 @@ struct ComposeView: View {
 
     @ViewBuilder
     private var attachmentsAndNotices: some View {
+        if let notice = viewModel.accountLeftNotice {
+            messageLine(notice, color: theme.ink)
+            HStack {
+                Spacer()
+                Button("Copy Message") { CopiedMessage().copy(viewModel.copyText) }
+                    .font(AppFont.ui(12, weight: .medium))
+                    .disabled(isLocked)
+            }
+            .padding(.horizontal)
+            .padding(.bottom, 8)
+        }
+
         if !viewModel.attachments.isEmpty {
             attachmentBar
         }
@@ -365,7 +382,7 @@ struct ComposeView: View {
                     Task { await viewModel.sendAgainAfterUncertainOutcome(fontTraits: fontTraits) }
                 }
                 .font(AppFont.ui(12, weight: .medium))
-                .disabled(viewModel.isSending || isLocked)
+                .disabled(viewModel.isSending || viewModel.accountLeft || isLocked)
             }
             .padding(.horizontal)
             .padding(.bottom, 8)
@@ -709,7 +726,7 @@ struct ComposeView: View {
                 }
             }
             .keyboardShortcut(.return, modifiers: .command)
-            .disabled(viewModel.isSending || viewModel.isSent || viewModel.sendOutcomeUnknown)
+            .disabled(viewModel.isSending || viewModel.isSent || viewModel.sendOutcomeUnknown || viewModel.accountLeft)
             .help("Send (⌘↩)")
         }
     }
@@ -748,7 +765,7 @@ struct ComposeView: View {
             .accessibilityLabel("Save Draft")
             .accessibilityHint("Saves to Drafts and closes this window")
             .keyboardShortcut("s")
-            .disabled(viewModel.isSending || viewModel.isSent || viewModel.sendOutcomeUnknown || isLocked)
+            .disabled(viewModel.isSending || viewModel.isSent || viewModel.sendOutcomeUnknown || viewModel.accountLeft || isLocked)
             .help("Save to Drafts (⌘S)")
         }
     }
@@ -914,6 +931,28 @@ private struct SheetDismissGuard: UIViewControllerRepresentable {
     }
 }
 #endif
+
+/// Tells an open compose that the paired account may have changed, and its
+/// window which account the message belongs to.
+private struct AccountChangeWatch: ViewModifier {
+    let viewModel: ComposeViewModel
+    let onAccount: (MailAccount) -> Void
+
+    func body(content: Content) -> some View {
+        content
+            .onChange(of: viewModel.account, initial: true) { _, account in
+                if let account { onAccount(account) }
+            }
+            .onReceive(NotificationCenter.default.publisher(for: .kyPostSessionReset)) { _ in
+                // Posted just before the pairing is cleared, on this actor.
+                Task { viewModel.refreshAccount() }
+            }
+            .onReceive(NotificationCenter.default.publisher(for: .kyPostPaired)) { _ in
+                viewModel.refreshAccount()
+                Task { await viewModel.loadPgpIdentityIfNeeded() }
+            }
+    }
+}
 
 /// "Send as a new conversation?" (Android's wording). Re-sending is the
 /// user's call, never automatic; Cancel is the default. An alert for the

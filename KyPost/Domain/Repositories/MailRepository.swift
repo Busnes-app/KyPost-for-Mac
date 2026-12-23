@@ -46,6 +46,23 @@ final class MailRepository {
         )
     }
 
+    /// The relay as `account`, or `notPaired` when the paired account is another
+    /// one or none: the read that authenticates is the one compared.
+    private func makeSource(as account: MailAccount?) throws -> any MailSource {
+        if let overrideSource { return overrideSource }
+        let pairing = try currentPairing()
+        guard MailAccount(pairing) == account else { throw MailSourceError.notPaired }
+        return RelayMailSource(httpClient: httpClient, serverUrl: pairing.srv, auth: RelayAuth(pairing: pairing))
+    }
+
+    /// Demo mail belongs to no account.
+    var hasAccounts: Bool { overrideSource == nil }
+
+    /// The account mail goes out as now, or nil when there is none.
+    func activeAccount() throws -> MailAccount? {
+        overrideSource == nil ? try securePairingStore.loadActiveAccount() : nil
+    }
+
     /// The stored pairing, unless an account teardown retired it
     /// (`SecurePairingStore.retireCurrentPairing`).
     private func currentPairing() throws -> Pairing {
@@ -465,9 +482,9 @@ final class MailRepository {
         }
     }
 
-    func send(_ email: OutgoingEmail) async -> MailOutcome {
+    func send(_ email: OutgoingEmail, as account: MailAccount?) async -> MailOutcome {
         do {
-            let warning = try await makeSource().send(email: email)
+            let warning = try await makeSource(as: account).send(email: email)
             return warning.isEmpty ? .success : .sentWithWarning(warning)
         } catch where MailOutcome.sendOutcomeUnknown(error) {
             let detail = (error as? NetworkError).map(MailOutcome.message(for:)) ?? error.localizedDescription
@@ -479,9 +496,9 @@ final class MailRepository {
 
     /// A draft the relay can read (`MailSource.savePlainDraft`). Never the
     /// fallback for an encrypted save.
-    func savePlainDraft(_ email: OutgoingEmail) async -> MailOutcome {
+    func savePlainDraft(_ email: OutgoingEmail, as account: MailAccount?) async -> MailOutcome {
         do {
-            try await makeSource().savePlainDraft(email: email)
+            try await makeSource(as: account).savePlainDraft(email: email)
             return .success
         } catch {
             return MailOutcome.from(error)
@@ -547,6 +564,25 @@ final class MailRepository {
         else { return nil }
         return pairing.srv
     }
+}
+
+/// The account a compose window writes for. Unlike `MailAccountBinding` it is
+/// the same after a re-pair: the message may still go out.
+nonisolated struct MailAccount: Codable, Hashable, Sendable {
+    var sub: String
+    var srv: String
+
+    init(sub: String, srv: String) {
+        self.sub = sub
+        self.srv = srv
+    }
+
+    init(_ pairing: Pairing) {
+        self.init(sub: pairing.sub, srv: pairing.srv)
+    }
+
+    /// Both parts: the same name can exist on two servers.
+    var displayName: String { "\(sub) (\(URL(string: srv)?.host() ?? srv))" }
 }
 
 /// Which pairing a send was confirmed under. `pairedAt` changes on every

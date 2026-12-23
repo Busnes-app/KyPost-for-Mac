@@ -116,6 +116,9 @@ protocol EnrollmentSealer: Sendable {
         identityFingerprint: String,
         delivery: DeliveryMetadata?
     ) async throws -> EnrollmentReport
+    /// Whether the account this enrollment began under is still the paired one
+    /// and nothing was erased since.
+    func isCurrent() -> Bool
 }
 
 /// Drives enrollment and reports every transition.
@@ -140,6 +143,9 @@ actor EnrollmentCeremony {
     /// earlier failed delivery would otherwise be repeated on the next
     /// foreground, and a 409 is terminal.
     private let reportSettled: @Sendable () -> Void
+    /// The key was removed while "enrolled" was on its way: the server may have
+    /// heard "not enrolled" first, so it has to be told again.
+    private let removalWon: @Sendable () -> Void
 
     /// Set once a keypair exists, so teardown knows whether there is anything
     /// to destroy and cannot report a deletion it never performed.
@@ -157,10 +163,12 @@ actor EnrollmentCeremony {
         },
         deferReport: @escaping @Sendable () -> Void = {},
         reportSettled: @escaping @Sendable () -> Void = {},
+        removalWon: @escaping @Sendable () -> Void = {},
         onState: @escaping @Sendable (EnrollmentState) -> Void
     ) {
         self.deferReport = deferReport
         self.reportSettled = reportSettled
+        self.removalWon = removalWon
         self.transport = transport
         self.sealer = sealer
         self.deviceId = deviceId
@@ -273,7 +281,14 @@ actor EnrollmentCeremony {
 
         // Only now, with the record durable: an acknowledgement for material
         // that is not on disk would be a claim this device cannot back.
-        switch await transport.report(report) {
+        // And only while it is still there: a removal can come at any moment.
+        guard sealer.isCurrent() else { return accountLeft() }
+        let result = await transport.report(report)
+        guard sealer.isCurrent() else {
+            removalWon()
+            return accountLeft()
+        }
+        switch result {
         case .ok:
             reportSettled()
         case .conflict:

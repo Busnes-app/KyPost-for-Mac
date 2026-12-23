@@ -751,14 +751,36 @@ nonisolated final class EnrollmentVault: @unchecked Sendable {
 
     // MARK: - Report markers
 
-    /// Set after a deliberate teardown while the device is still paired.
+    /// Set after a deliberate teardown while the device is still paired. Each
+    /// mark is a fresh revision, like `markReportPending`'s: a report that was
+    /// on its way when it was written says nothing about it.
     @discardableResult
     func markTeardownReport() -> Bool {
-        (try? keychain.setData(Data([1]), forKey: Key.teardownReport)) != nil
+        lock.lock()
+        defer { lock.unlock() }
+        return (try? keychain.setData(Data(UUID().uuidString.utf8), forKey: Key.teardownReport)) != nil
     }
 
-    var teardownReportPending: Bool {
-        ((try? keychain.data(forKey: Key.teardownReport)) ?? nil) != nil
+    /// The revision of the removal the server has yet to hear about, or nil.
+    var teardownReport: String? {
+        lock.lock()
+        defer { lock.unlock() }
+        return readTeardownReport()
+    }
+
+    var teardownReportPending: Bool { teardownReport != nil }
+
+    /// Clears the marker only while it is still the revision `expected` names.
+    @discardableResult
+    func clearTeardownReport(ifRevision expected: String) -> Bool {
+        lock.lock()
+        defer { lock.unlock() }
+        guard readTeardownReport() == expected else { return false }
+        return clearTeardownReport()
+    }
+
+    private func readTeardownReport() -> String? {
+        ((try? keychain.data(forKey: Key.teardownReport)) ?? nil).map { String(decoding: $0, as: UTF8.self) }
     }
 
     @discardableResult

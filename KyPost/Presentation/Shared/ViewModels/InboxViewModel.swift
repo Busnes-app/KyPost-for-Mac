@@ -540,6 +540,45 @@ final class InboxViewModel {
         endSearch(dismissingField: true)
     }
 
+    // MARK: - Writing about this mail
+
+    /// `draft`, which quotes a message shown here, as this mail's account. Decided when
+    /// Reply or Forward is pressed: a window without an account takes the one paired when
+    /// it opens. Nil when nobody can say, or the account is being left.
+    func owned(_ draft: ComposeDraft) -> ComposeDraft? {
+        guard mailRepository.hasAccounts else { return draft }
+        guard let account = (try? mailRepository.activeAccount()) ?? nil else { return nil }
+        var draft = draft
+        draft.account = account
+        return draft
+    }
+
+    /// Fetches the attachments of `email` for `draft` and opens it. Opens nothing once
+    /// this mail's account was left meanwhile. Nil like `owned`.
+    func startForward(
+        _ draft: ComposeDraft,
+        of email: Email,
+        handoff: ForwardAttachmentHandoff = .shared,
+        listing: (() async -> [EmailAttachment]?)? = nil,
+        open: @escaping (ComposeDraft) -> Void
+    ) -> Task<Bool, Never>? {
+        guard let draft = owned(draft) else { return nil }
+        let account = accountGeneration
+        return Task {
+            await runForward(
+                draftID: draft.id,
+                handoff: handoff,
+                sameAccount: { self.accountGeneration == account },
+                listing: {
+                    if let listing { return await listing() }
+                    return await self.attachmentListing(for: email)
+                },
+                fetch: { try? await self.attachmentData($0, of: email) },
+                open: { open(draft) }
+            )
+        }
+    }
+
     private func finish(_ entry: HeldMailAction, with result: MailActionResult) {
         inFlightKeys.subtract(entry.keys)
         let confirmed = Set(result.confirmedIds)
@@ -1061,7 +1100,7 @@ final class InboxViewModel {
 
     // MARK: - Notices
 
-    private func showNotice(_ message: String) {
+    func showNotice(_ message: String) {
         notice = message
         noticeTask?.cancel()
         noticeTask = Task { [weak self, noticeDuration] in

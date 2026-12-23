@@ -10,6 +10,11 @@
 
 import Foundation
 import Testing
+#if os(macOS)
+import AppKit
+#else
+import UIKit
+#endif
 @testable import KyPost
 
 // MARK: - Key custody
@@ -266,7 +271,7 @@ import Testing
         """
         let service = try makeService(json: json)
         let keyless = await service.keylessRecipients(
-            among: ["alice@example.com", "bob@example.com"]
+            among: ["alice@example.com", "bob@example.com"], as: pairedAccount
         )
         #expect(keyless == ["bob@example.com"])
     }
@@ -275,13 +280,25 @@ import Testing
     /// blocking the send — the relay's 409 is the real gate.
     @Test func aFailedPreflightWarnsAboutNothing() async throws {
         let service = try makeService(status: 500, json: "boom")
-        #expect(await service.keylessRecipients(among: ["bob@example.com"]).isEmpty)
+        #expect(await service.keylessRecipients(among: ["bob@example.com"], as: pairedAccount).isEmpty)
+    }
+
+    /// The addresses are the message's: only its own account's server sees them.
+    @Test func anotherAccountsServerIsNotAsked() async throws {
+        let calls = Box(0)
+        let service = try makeService { _ in calls.mutate { $0 += 1 } }
+        let other = MailAccount(sub: "u2", srv: server)
+        #expect(await service.keylessRecipients(among: ["bob@example.com"], as: other).isEmpty)
+        #expect(await service.keylessRecipients(among: ["bob@example.com"], as: nil).isEmpty)
+        #expect(calls.value == 0)
+        _ = await service.keylessRecipients(among: ["bob@example.com"], as: pairedAccount)
+        #expect(calls.value == 1)
     }
 
     @Test func anEmptyAddressListSkipsTheCallEntirely() async throws {
         let calls = Box(0)
         let service = try makeService { _ in calls.mutate { $0 += 1 } }
-        #expect(await service.keylessRecipients(among: []).isEmpty)
+        #expect(await service.keylessRecipients(among: [], as: pairedAccount).isEmpty)
         #expect(calls.value == 0)
     }
 }
@@ -471,10 +488,11 @@ private func makeCompose(
     paired: Bool = true,
     enrolled: Bool = false,
     draftOpener: VaultOpenOutcome = .opened(privateKey: Data("PRIVATE".utf8)),
-    draft: ComposeDraft? = nil
+    draft: ComposeDraft? = nil,
+    pairingStore: SecurePairingStore? = nil
 ) throws -> ComposeViewModel {
     let defaults = UserDefaults(suiteName: "test.\(UUID().uuidString)")!
-    let pairingStore = try makePairedStore(paired: paired)
+    let pairingStore = try pairingStore ?? makePairedStore(paired: paired)
     let db = try AppDatabase(inMemory: true)
     let client = stub.makeClient()
     let contacts = ContactsViewModel(repository: ContactSyncRepository(
@@ -499,7 +517,7 @@ private func makeCompose(
         draft: draft,
         isLocked: { false },
         isEnrolled: { enrolled },
-        makeDraftSaver: { address in
+        makeDraftSaver: { address, _ in
             ClientEncryptedDraftSaver(
                 opener: StubDraftOpener(outcome: draftOpener),
                 transport: ClientEncryptedDraftClient(
@@ -1249,5 +1267,241 @@ extension ComposeEncryptedSendTests {
         #expect(compose.pendingUnthreaded == nil)
         #expect(compose.sendOutcomeUnknown)
         #expect(stub.sends.value.count == 1)
+    }
+}
+
+// MARK: - A compose window belongs to one account
+
+@Suite @MainActor struct ComposeAccountTests {
+    private let traits: RichTextHTML.FontTraits = { _ in (false, false) }
+
+    /// Every request, by host and path.
+    private func recording(_ requests: Box<[String]>, during: @escaping @Sendable (String) -> Void = { _ in }) -> ComposeStub {
+        ComposeStub(beforeResponse: { path in
+            requests.mutate { $0.append(path) }
+            during(path)
+        })
+    }
+
+    private func message(_ store: SecurePairingStore, _ stub: ComposeStub, draft: ComposeDraft? = nil) throws -> ComposeViewModel {
+        let compose = try makeCompose(stub: stub, draft: draft, pairingStore: store)
+        if draft == nil { compose.toInput = "a@example.com" }
+        compose.body = AttributedString("Written for u1")
+        return compose
+    }
+
+    /// Another account is paired, or none: no path of this window reaches the
+    /// network, and the text is still there to copy.
+    @Test(arguments: [true, false])
+    func nothingLeavesAfterTheAccountChanged(replaced: Bool) async throws {
+        let requests = Box<[String]>([])
+        let store = try makePairedStore()
+        let compose = try message(store, recording(requests))
+        await compose.loadPgpIdentityIfNeeded()
+        #expect(compose.draftSaveControls == .plain)
+        requests.value = []
+
+        if replaced { try pairAccount("u2", in: store) } else { try store.clear() }
+        let email = OutgoingEmail(to: ["a@example.com"], cc: [], bcc: [], subject: "s", body: "b", mode: "plain", attachments: [])
+        await compose.send(fontTraits: traits)
+        await compose.saveDraft(fontTraits: traits)
+        await compose.handOffToWebmail(fontTraits: traits)
+        await compose.confirmPickupFallback(PendingPickup(addresses: ["a@example.com"], email: email))
+        await compose.confirmUnthreadedSend(PendingUnthreaded(reason: "r", email: email))
+
+        #expect(requests.value == [])
+        #expect(!compose.didSend && !compose.didSaveDraft && compose.webmailHandoffURL == nil)
+        #expect(compose.accountLeft)
+        #expect(compose.accountLeftNotice?.contains("u1 (relay.example.com)") == true)
+        #expect(compose.closingNeedsConfirmation)
+        #expect(compose.copyText == "To: a@example.com\nSubject: Status\n\nWritten for u1")
+    }
+
+    /// The change lands while the recipients are being looked up: the check
+    /// before the request is past, so the request itself has to compare.
+    @Test func aChangeDuringTheSendStopsIt() async throws {
+        let requests = Box<[String]>([])
+        let store = try makePairedStore()
+        let compose = try message(store, recording(requests, during: { path in
+            guard path == "/api/pgp/recipients/check" else { return }
+            try? pairAccount("u2", in: store)
+        }))
+        compose.encrypt = true
+        await compose.send(fontTraits: traits)
+        #expect(requests.value == ["/api/pgp/recipients/check"])
+        #expect(!compose.didSend)
+        #expect(compose.accountLeft)
+        // Pairing is not what is missing; the notice says what is.
+        #expect(compose.errorMessage == nil)
+    }
+
+    /// An unconfirmed send is not sent again as somebody else.
+    @Test func sendAgainStaysWithTheAccount() async throws {
+        let store = try makePairedStore()
+        let stub = ComposeStub(sendResponses: [(502, "{}")])
+        let compose = try message(store, stub)
+        await compose.send(fontTraits: traits)
+        #expect(compose.sendOutcomeUnknown)
+        try pairAccount("u2", in: store)
+        await compose.sendAgainAfterUncertainOutcome(fontTraits: traits)
+        #expect(stub.sends.value.count == 1)
+        #expect(compose.sendOutcomeUnknown)
+    }
+
+    /// Pairing the same account again is not a change, and coming back to it
+    /// makes the window work again.
+    @Test func theSameAccountPairedAgainCanSend() async throws {
+        let store = try makePairedStore()
+        let stub = ComposeStub()
+        let compose = try message(store, stub)
+        try pairAccount("u2", in: store)
+        await compose.send(fontTraits: traits)
+        #expect(stub.sends.value == [])
+        try pairAccount("u1", in: store)
+        await compose.send(fontTraits: traits)
+        #expect(stub.sends.value.count == 1)
+        #expect(compose.didSend)
+    }
+
+    /// The same name on another server is another account.
+    @Test func theServerIsPartOfTheAccount() async throws {
+        let store = try makePairedStore()
+        let stub = ComposeStub()
+        let compose = try message(store, stub)
+        try pairAccount("u1", in: store, srv: "https://other.example.com")
+        await compose.send(fontTraits: traits)
+        #expect(stub.sends.value == [])
+        #expect(compose.accountLeft)
+    }
+
+    /// A window opened before any pairing takes the first one.
+    @Test func aWindowOpenedUnpairedTakesTheFirstAccount() async throws {
+        let store = try makePairedStore(paired: false)
+        let stub = ComposeStub()
+        let compose = try message(store, stub)
+        #expect(!compose.accountLeft)
+        try pairAccount("u1", in: store)
+        await compose.send(fontTraits: traits)
+        #expect(stub.sends.value.count == 1)
+        try pairAccount("u2", in: store)
+        compose.refreshAccount()
+        #expect(compose.account == pairedAccount)
+    }
+
+    /// macOS restores a window from its archived draft, perhaps after another
+    /// account was paired.
+    @Test func aRestoredWindowKnowsWhoseItIs() async throws {
+        var draft = ComposeDraft(to: "a@example.com", subject: "Re: Hi", body: "> quoted", kind: .reply)
+        draft.account = pairedAccount
+        let restored = try JSONDecoder().decode(ComposeDraft.self, from: JSONEncoder().encode(draft))
+        #expect(restored == draft)
+
+        let store = try makePairedStore(paired: false)
+        try pairAccount("u2", in: store)
+        let stub = ComposeStub()
+        let compose = try message(store, stub, draft: restored)
+        #expect(compose.accountLeft)
+        await compose.send(fontTraits: traits)
+        #expect(stub.sends.value == [])
+    }
+
+    /// The archive of a build that did not record the account. Whoever is paired
+    /// now, the reply may have been written for somebody else.
+    @Test func aRestoredWindowWithoutAnAccountIsNobodys() async throws {
+        let archived = Data(#"{"to":"a@example.com","subject":"Re: Hi","body":"> quoted","kind":"reply"}"#.utf8)
+        var draft = try JSONDecoder().decode(ComposeDraft.self, from: archived)
+        // Restored and archived again by this build, it is still unknown.
+        draft = try JSONDecoder().decode(ComposeDraft.self, from: JSONEncoder().encode(draft))
+
+        for paired in [true, false] {
+            let requests = Box<[String]>([])
+            let store = try makePairedStore(paired: paired)
+            let compose = try message(store, recording(requests), draft: draft)
+            try pairAccount("u2", in: store)
+            await compose.send(fontTraits: traits)
+            await compose.saveDraft(fontTraits: traits)
+            await compose.handOffToWebmail(fontTraits: traits)
+            #expect(requests.value == [])
+            #expect(compose.account == nil)
+            #expect(compose.accountLeft)
+            #expect(compose.accountLeftNotice?.contains("earlier version") == true)
+            #expect(compose.copyText.contains("Written for u1"))
+        }
+    }
+
+    /// Opened by this build while nothing was paired: that is known, also after
+    /// a restore, and the window takes the first account.
+    @Test func aRestoredWindowOpenedUnpairedTakesTheFirstAccount() async throws {
+        let opened = ComposeDraft(to: "a@example.com", subject: "Hi")
+        let restored = try JSONDecoder().decode(ComposeDraft.self, from: JSONEncoder().encode(opened))
+        let store = try makePairedStore(paired: false)
+        let stub = ComposeStub()
+        let compose = try message(store, stub, draft: restored)
+        #expect(!compose.accountLeft)
+        try pairAccount("u1", in: store)
+        await compose.send(fontTraits: traits)
+        #expect(stub.sends.value.count == 1)
+    }
+
+    /// A send already under way when the account goes finishes as that account.
+    /// Its result ends this window and is not a message of the next account.
+    @Test func aSendUnderWayFinishesAsItsAccount() async throws {
+        let requests = Box<[String]>([])
+        let store = try makePairedStore()
+        let compose = try message(store, recording(requests, during: { path in
+            guard path == "/api/mail/send" else { return }
+            try? pairAccount("u2", in: store)
+        }))
+        await compose.send(fontTraits: traits)
+        #expect(requests.value == ["/api/mail/send"])
+        #expect(compose.didSend)
+        #expect(compose.account == pairedAccount)
+        compose.refreshAccount() // as the window does when the pairing changes
+        #expect(compose.accountLeft)
+        #expect(compose.accountLeftNotice == nil)
+    }
+
+    /// A switch of the protected mode takes the copy back, unless something else
+    /// was copied since. What was copied before a restart is the app's own too:
+    /// each `CopiedMessage` here knows only the pasteboard, like a new process.
+    @Test func theCopiedMessageIsTakenBackOnlyWhileItIsOurs() throws {
+#if os(macOS)
+        let pasteboard = NSPasteboard(name: .init("test.\(UUID().uuidString)"))
+        defer { pasteboard.releaseGlobally() }
+        func text() -> String? { pasteboard.string(forType: .string) }
+        func copyElsewhere(_ text: String) { pasteboard.clearContents(); pasteboard.setString(text, forType: .string) }
+#else
+        let pasteboard = UIPasteboard.withUniqueName()
+        defer { UIPasteboard.remove(withName: pasteboard.name) }
+        func text() -> String? { pasteboard.string }
+        func copyElsewhere(_ text: String) { pasteboard.string = text }
+#endif
+
+        CopiedMessage(pasteboard: pasteboard).copy("message")
+        #expect(text() == "message")
+        // Every app can read the marker.
+#if os(macOS)
+        #expect(pasteboard.data(forType: .init(CopiedMessage.marker)) == CopiedMessage.markerData)
+#else
+        #expect(pasteboard.data(forPasteboardType: CopiedMessage.marker) == CopiedMessage.markerData)
+#endif
+        CopiedMessage(pasteboard: pasteboard).takeBack()
+        #expect(text() == nil)
+
+        CopiedMessage(pasteboard: pasteboard).copy("message")
+        copyElsewhere("other")
+        CopiedMessage(pasteboard: pasteboard).takeBack()
+        #expect(text() == "other")
+    }
+
+    /// A pairing being torn down is still readable; it is not an account to
+    /// send as.
+    @Test func aRetiredPairingIsNoAccount() throws {
+        let store = try makePairedStore()
+        #expect(try store.loadActiveAccount() == pairedAccount)
+        store.retireCurrentPairing()
+        #expect(try store.loadActiveAccount() == nil)
+        try pairAccount("u1", in: store)
+        #expect(try store.loadActiveAccount() == pairedAccount)
     }
 }

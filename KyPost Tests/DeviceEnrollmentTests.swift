@@ -138,6 +138,7 @@ private final class FakeTransport: EnrollmentTransport, @unchecked Sendable {
     private(set) var publishCount = 0
     private(set) var published: Data?
     private(set) var reported: EnrollmentReport?
+    var onReport: () -> Void = {}
     private var envelopeIndex = 0
 
     func identityFingerprint() async -> String? { fingerprint }
@@ -155,6 +156,7 @@ private final class FakeTransport: EnrollmentTransport, @unchecked Sendable {
 
     func report(_ report: EnrollmentReport) async -> EnrollmentReportResult {
         reported = report
+        onReport()
         return reportResult
     }
 }
@@ -165,6 +167,8 @@ private final class FakeSealer: EnrollmentSealer, @unchecked Sendable {
     var storeError: Error?
     var onStore: () -> Void = {}
     var report: EnrollmentReport = .legacy
+    var current = true
+    func isCurrent() -> Bool { current }
     private(set) var stored: (json: String, fingerprint: String, delivery: DeliveryMetadata?)?
 
     func deviceRawPublicKey() throws -> Data {
@@ -194,7 +198,8 @@ private final class FakeSealer: EnrollmentSealer, @unchecked Sendable {
         clock: Box<Date> = Box(Date(timeIntervalSince1970: 0)),
         transcript: Box<[EnrollmentState]> = Box([]),
         deferred: Box<Int> = Box(0),
-        landed: Box<Int> = Box(0)
+        landed: Box<Int> = Box(0),
+        removals: Box<Int> = Box(0)
     ) -> EnrollmentCeremony {
         EnrollmentCeremony(
             transport: transport,
@@ -208,6 +213,7 @@ private final class FakeSealer: EnrollmentSealer, @unchecked Sendable {
             sleep: { seconds in clock.value = clock.value.addingTimeInterval(seconds) },
             deferReport: { deferred.mutate { $0 += 1 } },
             reportSettled: { landed.mutate { $0 += 1 } },
+            removalWon: { removals.mutate { $0 += 1 } },
             onState: { state in transcript.mutate { $0.append(state) } }
         )
     }
@@ -258,6 +264,43 @@ private final class FakeSealer: EnrollmentSealer, @unchecked Sendable {
         ).run()
         #expect(outcome == (hostileLocation ? .hostileLocationEnabled : .failed(pairingEndedMessage)))
         #expect(transport.reported == nil)
+    }
+
+    /// Removed after the record was stored and before it was acknowledged:
+    /// nothing is claimed.
+    @Test func aRemovalBeforeTheReportClaimsNothing() async {
+        let transport = FakeTransport()
+        transport.envelopeResults = [.sealed("{}", delivery: delivery)]
+        let sealer = FakeSealer()
+        sealer.onStore = { sealer.current = false }
+        let transcript = Box<[EnrollmentState]>([])
+        let removals = Box(0)
+        let outcome = await ceremony(transport: transport, sealer: sealer, transcript: transcript, removals: removals).run()
+        #expect(outcome == .failed(pairingEndedMessage))
+        #expect(transport.reported == nil)
+        #expect(removals.value == 0)
+        #expect(!transcript.value.contains(.enrolled))
+    }
+
+    /// Removed while "enrolled" was on its way: the removal's own report may
+    /// have arrived first, so "not enrolled" is owed again, whatever the
+    /// server answered.
+    @Test(arguments: [EnrollmentReportResult.ok, .conflict, .failed("offline")])
+    func aRemovalDuringTheReportIsReportedAgain(result: EnrollmentReportResult) async {
+        let transport = FakeTransport()
+        transport.envelopeResults = [.sealed("{}", delivery: delivery)]
+        transport.reportResult = result
+        let sealer = FakeSealer()
+        transport.onReport = { sealer.current = false }
+        let transcript = Box<[EnrollmentState]>([])
+        let (deferred, removals) = (Box(0), Box(0))
+        let outcome = await ceremony(
+            transport: transport, sealer: sealer, transcript: transcript, deferred: deferred, removals: removals
+        ).run()
+        #expect(outcome == .failed(pairingEndedMessage))
+        #expect(removals.value == 1)
+        #expect(deferred.value == 0)
+        #expect(!transcript.value.contains(.enrolled))
     }
 
     /// 409 is final: the same claim cannot become true by repeating it.

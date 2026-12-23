@@ -19,7 +19,13 @@ struct SendEmailUseCase {
         self.repository = repository
     }
 
-    func callAsFunction(_ email: OutgoingEmail) async -> MailOutcome {
+    /// The account mail goes out as now, or nil when there is none.
+    func activeAccount() throws -> MailAccount? {
+        try repository.activeAccount()
+    }
+
+    /// Sends as `account` or not at all.
+    func callAsFunction(_ email: OutgoingEmail, as account: MailAccount?) async -> MailOutcome {
         let recipients = (email.to + email.cc + email.bcc)
             .map { $0.trimmingCharacters(in: .whitespaces) }
             .filter { !$0.isEmpty }
@@ -33,21 +39,21 @@ struct SendEmailUseCase {
         guard attachmentBytes <= Self.maxAttachmentBytes else {
             return .invalid("Attachments too large (max 25 MB total)")
         }
-        return await repository.send(email)
+        return await repository.send(email, as: account)
     }
 
     /// Saves to Drafts readable by the relay. No recipient or address check:
     /// a draft may be incomplete. Compose calls this only for
     /// `DraftSaveMode.plain`.
-    func savePlainDraft(_ email: OutgoingEmail) async -> MailOutcome {
-        await repository.savePlainDraft(email)
+    func savePlainDraft(_ email: OutgoingEmail, as account: MailAccount?) async -> MailOutcome {
+        await repository.savePlainDraft(email, as: account)
     }
 
-    /// Webmail's Drafts view on the paired server, or nil when there is no
-    /// usable pairing URL — compose then explains instead of linking.
-    var webmailDraftsURL: URL? {
-        repository.pairedServerUrl.flatMap {
-            webmailMailboxURL(serverUrl: $0, mailbox: StandardFolder.drafts)
+    /// Webmail's Drafts view on the account's own server, or nil when there is
+    /// no usable URL — compose then explains instead of linking.
+    func webmailDraftsURL(for account: MailAccount?) -> URL? {
+        account.flatMap {
+            webmailMailboxURL(serverUrl: $0.srv, mailbox: StandardFolder.drafts)
         }
     }
 

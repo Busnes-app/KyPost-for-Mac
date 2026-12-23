@@ -717,7 +717,7 @@ private func makeOutgoing(
 
     @Test func sendWithoutPairingIsNotPaired() async throws {
         let repository = try makeRepository(client: stubClient(), paired: false)
-        let outcome = await repository.send(makeOutgoing())
+        let outcome = await repository.send(makeOutgoing(), as: pairedAccount)
         #expect(outcome == .notPaired)
     }
 
@@ -745,7 +745,7 @@ private func makeOutgoing(
             emailDAO: EmailDAO(modelContainer: db.container),
             httpClient: client
         )
-        return await SendEmailUseCase(repository: repository).savePlainDraft(email)
+        return await SendEmailUseCase(repository: repository).savePlainDraft(email, as: pairedAccount)
     }
 
     /// Of the PGP flags only `encrypt` goes along, so the relay can refuse to
@@ -806,19 +806,19 @@ private func makeOutgoing(
 
     @Test func rejectsEmptyRecipients() async throws {
         let send = try makeUseCase(client: stubClient())
-        let outcome = await send(makeOutgoing(to: [], cc: [], bcc: []))
+        let outcome = await send(makeOutgoing(to: [], cc: [], bcc: []), as: pairedAccount)
         #expect(outcome == .invalid("Add at least one recipient"))
     }
 
     @Test func rejectsMalformedAddresses() async throws {
         let send = try makeUseCase(client: stubClient())
-        let outcome = await send(makeOutgoing(to: ["not-an-address"], cc: [], bcc: []))
+        let outcome = await send(makeOutgoing(to: ["not-an-address"], cc: [], bcc: []), as: pairedAccount)
         #expect(outcome == .invalid("Check the recipient addresses"))
     }
 
     @Test func sendsValidEmail() async throws {
         let send = try makeUseCase(client: stubClient(json: #"{"ok": true}"#))
-        let outcome = await send(makeOutgoing())
+        let outcome = await send(makeOutgoing(), as: pairedAccount)
         #expect(outcome == .success)
     }
 
@@ -831,7 +831,7 @@ private func makeOutgoing(
             OutgoingAttachment(name: "one", mimeType: "application/octet-stream", data: big),
             OutgoingAttachment(name: "two", mimeType: "application/octet-stream", data: big),
         ]
-        let outcome = await send(email)
+        let outcome = await send(email, as: pairedAccount)
         #expect(outcome == .invalid("Attachments too large (max 25 MB total)"))
     }
 
@@ -923,7 +923,7 @@ private func makeOutgoing(
             httpClient: stubClient(json: json)
         )
 
-        let outcome = await repository.send(makeOutgoing())
+        let outcome = await repository.send(makeOutgoing(), as: pairedAccount)
         #expect(outcome == .sentWithWarning("sent copy not saved"))
     }
 
@@ -935,7 +935,7 @@ private func makeOutgoing(
             emailDAO: EmailDAO(modelContainer: db.container),
             httpClient: stubClient(json: #"{"ok": true, "sentSaved": true, "warning": ""}"#)
         )
-        #expect(await repository.send(makeOutgoing()) == .success)
+        #expect(await repository.send(makeOutgoing(), as: pairedAccount) == .success)
     }
 }
 

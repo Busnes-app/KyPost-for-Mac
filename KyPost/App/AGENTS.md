@@ -259,6 +259,8 @@ an unlock. It is a no-op without a marker, nil when unpaired, and
 `securityWipe.blockedByAbandonedWipe` (telling the server what key material
 this device holds is not a claim to make from a device the app failed to
 erase) and while a run is already in flight, so overlapping hooks send once.
+A removal marked during a run has its own revision: that run doesn't clear it,
+and the trigger starts another one for it.
 
 Background pull is gated on the lock in the `BGTaskScheduler` handler, the
 macOS wake observer, and `onForeground`. Each resolves a pending grace-period

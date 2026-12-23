@@ -383,8 +383,10 @@ Domain.
   through `runForward`: it waits for the attachment listing (a failed listing
   is said in compose, not read as "no files"), and a forward still in flight
   when any of those boundaries passes stores nothing and opens no compose
-  window (`ForwardAttachmentHandoff.begin`/`isCurrent`). The reader cancels it
-  on disappear.
+  window (`ForwardAttachmentHandoff.begin`/`isCurrent`). The same once the
+  account changed (`accountGeneration`). The reader cancels it on disappear.
+  Both views start it with `InboxViewModel.startForward`, and take replies
+  through `owned`, so the draft names the account of the message.
 - **The invite card is only as reliable as the relay's listing** (root
   AGENTS.md, "Calendar invites and RSVP"). It loads after the attachment chips,
   never for a client-protected message, and derives its RSVP buttons from

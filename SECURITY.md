@@ -119,6 +119,10 @@ while it is on: mail, contact and notification sync cursors, queued contact dele
 keyword names and settings, keys you verified, keys pinned on this device, and the record
 of which Contacts cards KyPost created.
 
+Switching the mode closes open compose windows, and removes a message copied with Copy
+Message from the pasteboard if nothing else was copied since. Text you copied yourself stays
+there.
+
 Turning it *off* does not restore the envelope. Re-enrolling is a deliberate act.
 
 **Known limitation — this removes files, it does not overwrite them.** The stated use

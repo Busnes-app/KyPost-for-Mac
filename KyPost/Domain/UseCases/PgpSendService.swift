@@ -158,8 +158,11 @@ final class PgpSendService {
     /// keyserver discovery, so an address returned here may still be encrypted
     /// to successfully. Word the warning as "no key on file", never as "this
     /// will be sent as a plaintext link".
-    func keylessRecipients(among addresses: [String]) async -> [String] {
-        guard !addresses.isEmpty, let credentials = pairingCredentials else { return [] }
+    ///
+    /// Asks as `account` or not at all: the addresses are the message's.
+    func keylessRecipients(among addresses: [String], as account: MailAccount?) async -> [String] {
+        guard !addresses.isEmpty, let credentials = pairingCredentials,
+              credentials.account == account else { return [] }
         do {
             let results = try await client.checkRecipients(
                 addresses,
@@ -173,10 +176,10 @@ final class PgpSendService {
         }
     }
 
-    private var pairingCredentials: (serverUrl: String, auth: RelayAuth)? {
+    private var pairingCredentials: (serverUrl: String, auth: RelayAuth, account: MailAccount)? {
         guard let pairing = try? securePairingStore.loadActivePairing(), !pairing.srv.isEmpty else {
             return nil
         }
-        return (pairing.srv, RelayAuth(pairing: pairing))
+        return (pairing.srv, RelayAuth(pairing: pairing), MailAccount(pairing))
     }
 }

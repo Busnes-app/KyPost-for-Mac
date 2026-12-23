@@ -89,20 +89,22 @@ final class ForwardAttachmentHandoff {
 /// stores them for the compose window and opens it.
 ///
 /// Every await is followed by a check that the session the forward started in
-/// is still current and the task was not cancelled. A forward overtaken by a
-/// session boundary stores nothing and opens nothing. Returns whether compose
-/// was opened.
+/// is still current, the account is still the message's (`sameAccount`) and the
+/// task was not cancelled. A forward overtaken by one of these stores nothing and
+/// opens nothing. Returns whether compose was opened. Views use
+/// `InboxViewModel.startForward`.
 @MainActor
 @discardableResult
 func runForward(
     draftID: UUID,
     handoff: ForwardAttachmentHandoff = .shared,
+    sameAccount: () -> Bool,
     listing: () async -> [EmailAttachment]?,
     fetch: (EmailAttachment) async -> Data?,
     open: () -> Void
 ) async -> Bool {
     let ticket = handoff.begin(for: draftID)
-    func stillCurrent() -> Bool { !Task.isCancelled && handoff.isCurrent(ticket) }
+    func stillCurrent() -> Bool { !Task.isCancelled && handoff.isCurrent(ticket) && sameAccount() }
 
     let listed = await listing()
     guard stillCurrent() else { return false }
@@ -125,6 +127,10 @@ func runForward(
     open()
     return true
 }
+
+/// Said where Reply or Forward was pressed when `InboxViewModel.owned` has no answer.
+nonisolated let composeWithoutAccountNotice =
+    "The account of this message couldn't be confirmed, so nothing was opened. Try again."
 
 /// Said in compose when the original's attachment list could not be fetched,
 /// so a forward never silently drops files it could not see.
