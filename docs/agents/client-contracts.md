@@ -1123,6 +1123,12 @@ Contract: KyIdentity-server `docs/KEYRING.md` and
 - `openEnvelope` opens a `keyring/1:` value (`mail-keyring`) with the app key.
 - `KeyringAttempt`'s seed and verifier stay in memory, and `KeyringBinding` holds
   the spent code and nonce. Never log or store any of them.
+- `KeyringSignInClient` (`Data/Networking`) makes the four calls: start, exchange,
+  claim the binding, read the stored keys. Contract: KyPost-Server `docs/API.md`,
+  native sign-in. The device exists at the server from the exchange's reply on,
+  so a caller that does not save it must have it removed. The binding claim
+  carries the setup token only, and works once. The sealed key is never sent.
+  A reply that is cut short, incomplete or not `200` ends the attempt.
 - `KyPost Tests/keyringhandoff-vectors.json` is a verbatim copy of ky-primitives
   `keyringhandoff/testdata/vectors.json` at `a38f245e4cd778c72e084b91effd54eb1de37f3e`,
   SHA-256 `8035b95b44420856d686258d7ba9c1c0100feab5ad3677aaae450305233dd41b`.
