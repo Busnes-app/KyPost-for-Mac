@@ -61,6 +61,13 @@ app.
    and the relay requires a signature by that key over its origin and the token
    (`Domain/SignOn/SignOnProof.swift`). A token read off KyAuth's connection is useless
    without the key.
+   A Krotri Account sign-in (iPhone, staging builds only) also makes a paired device without
+   that approval. The web page hands the account's app key over sealed to an X-Wing key made
+   for the attempt, bound to the account, the code and the nonce
+   (`Domain/SignOn/KeyringHandoff.swift`), and iOS gives the page's answer only to an app that
+   the mail host names. The relay can end such a phone's access, but erases its data only
+   when two routes both answer `device_revoked`; anything else hides mail and keeps it
+   (`Domain/SignOn/AccountAccess.swift`).
 2. **Relay → device data.** Signature verdicts are decided on this device. The relay supplies
    candidate keys, so a key it offers can reach *signer not confirmed* and, through first-seen
    history, *same key as last time*. Only a key pinned by QR on this device gives *you confirmed
