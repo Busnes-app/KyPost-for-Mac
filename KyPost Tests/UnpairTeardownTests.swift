@@ -71,6 +71,8 @@ import Testing
             deregisterDeviceUseCase: graph.deregisterDeviceUseCase,
             pushNotificationDispatcher: graph.pushNotificationDispatcher,
             erasePreservedStore: graph.erasePreservedStoreStep,
+            securityWipe: graph.securityWipe,
+            phoneRemoval: graph.phoneRemoval,
             enrollmentVault: graph.enrollmentVault,
             pushRepository: graph.pushRepository,
             mailSignatureStore: graph.mailSignatureStore,

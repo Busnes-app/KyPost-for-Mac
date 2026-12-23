@@ -33,12 +33,10 @@ nonisolated protocol ListableItemStoring: SecureItemStoring {
 extension KeychainStorage: ListableItemStoring {}
 
 nonisolated final class PhoneRemovalStore: Sendable {
-    /// Its own service, so no list of pairing or vault items can include these.
-    static let service = (Bundle.main.bundleIdentifier ?? "org.kysecurity.mail") + ".phoneRemoval"
-
+    /// A Keychain service of its own: every item in it is a record.
     private let items: any ListableItemStoring
 
-    init(items: any ListableItemStoring = KeychainStorage(service: service, accessible: .whenUnlocked)) {
+    init(items: any ListableItemStoring) {
         self.items = items
     }
 

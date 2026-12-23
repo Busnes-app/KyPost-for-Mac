@@ -23,6 +23,9 @@ final class PhoneRemoval {
     private(set) var pending: Set<String> = []
     /// Those whose secret needs Face ID or the passcode first ("Finish removing this phone").
     private(set) var needingUnlock: Set<String> = []
+    /// Phones nothing here can remove any more: the record could not be written and the one try failed. The
+    /// person must remove them on the website.
+    private(set) var leftToThePerson: Set<String> = []
 
     private struct Wait {
         var delay: TimeInterval
@@ -42,6 +45,8 @@ final class PhoneRemoval {
     @ObservationIgnored private var waits: [String: Wait] = [:]
     @ObservationIgnored private var running: Task<Void, Never>?
     @ObservationIgnored private var askedAgain = false
+    /// Records the Keychain refused, in memory for one try.
+    @ObservationIgnored private var unsaved: [PhoneRemovalRecord] = []
 
     init(
         store: PhoneRemovalStore,
@@ -57,6 +62,28 @@ final class PhoneRemoval {
 
     /// When the earliest wait ends, for the caller's timer; nil when nothing can be sent.
     var nextTry: Date? { waits.filter { pending.contains($0.key) }.map(\.value.until).min() }
+
+    /// For an erase, after its marker and before it deletes anything. A record that cannot be written never stops
+    /// the erase.
+    func remember(_ record: PhoneRemovalRecord) {
+        pending.insert(record.deviceId)
+        do {
+            try store.save(record)
+        } catch {
+            Log.app.error("Could not record a phone the server must forget: \(error)")
+            unsaved.append(record)
+        }
+    }
+
+    /// A wipe replaces the graph, and this with it; what the person must still do stays on screen.
+    func keepNotice(from old: PhoneRemoval) { leftToThePerson.formUnion(old.leftToThePerson) }
+
+    /// Whether an erase of this pairing began: it wrote the record and did not get to the pairing. Throws when the
+    /// Keychain does not answer.
+    func isOwed(for record: PhoneRemovalRecord?) throws -> Bool {
+        guard let record else { return false }
+        return try store.deviceIds().contains(record.deviceId)
+    }
 
     /// One try for every phone that is due. Call at launch once the startup wipe check has settled, when the app
     /// becomes active, when `nextTry` comes and, with `networkReturned`, when the network does.
@@ -76,6 +103,16 @@ final class PhoneRemoval {
     }
 
     private func pass() async {
+        let once = unsaved
+        unsaved = []
+        for record in once {
+            pending.remove(record.deviceId)
+            if let secret = record.deviceSecret, origins.contains(record.origin),
+               await send(origin: record.origin, auth: RelayAuth(deviceId: record.deviceId, deviceSecret: secret)) == .gone {
+                continue
+            }
+            leftToThePerson.insert(record.deviceId)
+        }
         // A closed Keychain says nothing about what is owed: keep what is shown, try at the next call.
         guard let ids = try? store.deviceIds() else { return }
         pending = ids

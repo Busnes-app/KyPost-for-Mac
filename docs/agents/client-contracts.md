@@ -1132,7 +1132,9 @@ Contract: KyIdentity-server `docs/KEYRING.md` and
 - **Phones the server must still forget** are in `PhoneRemovalStore`: one item per
   device with its ID, secret, server and end time, in a Keychain service of its own
   (`WhenUnlockedThisDeviceOnly`). They are not a pairing. An erase writes them
-  before it deletes anything, and no erase deletes them. Not wired to one yet.
+  before it deletes anything, and no erase deletes them (`KyPost/App/AGENTS.md`,
+  `AccountExit` and the startup wipe gate). Only a pairing with
+  `Pairing.signIn` gets one; one made by QR or link does not.
 - `PhoneRemoval` tells the server, only at a `HostedMail` origin. Only `200` with
   `ok`, the server's own `401` texts or the end time end a record; any other
   answer keeps it, with growing waits and `Retry-After`. It must not run before

@@ -15,6 +15,7 @@
 //
 
 import Foundation
+import Security
 import Observation
 import os
 import UserNotifications
@@ -267,14 +268,20 @@ final class AppEnvironment {
         // pairing link must not re-pair the device this wipe is erasing.
         Self.postSessionReset()
 
+        // The first step, so it runs after the marker is down and before anything is deleted.
+        let removal = AccountExit.removalRecord(graph.securePairingStore)
+        let remember = WipeStep("phoneRemoval") { if let removal { graph.phoneRemoval.remember(removal) } }
+
         let result = await graph.securityWipe.run(
-            steps: makeWipeSteps(graph),
+            steps: [remember] + makeWipeSteps(graph),
             hostileLocationEnabled: hostileLocationEnabled,
             restoreHostileLocation: { hostileStore.enabled = true },
             release: SecurityWipeSteps.releaseLock(graph: graph)
         )
 
-        if let pairing, let deviceId = pairing.lastDeviceId, !deviceId.isEmpty,
+        if removal != nil {
+            await graph.phoneRemoval.run()
+        } else if let pairing, let deviceId = pairing.lastDeviceId, !deviceId.isEmpty,
            !pairing.deviceSecret.isEmpty {
             let outcome = await deregisterClient.deregister(
                 serverUrl: pairing.srv, auth: RelayAuth(pairing: pairing)
@@ -299,6 +306,7 @@ final class AppEnvironment {
         // if the wipe completed, because only then did `releaseLock` run.
         do {
             try rebuild(makeGraph: makeGraphAfterWipe)
+            self.graph.phoneRemoval.keepNotice(from: graph.phoneRemoval)
         } catch {
             Log.app.error("Could not rebuild the graph after a wipe: \(error.localizedDescription)")
         }
@@ -337,10 +345,30 @@ final class AppEnvironment {
     /// Once, because a wipe rebuilds the graph and a rebuild re-runs the launch
     /// wiring: without the guard, a wipe would re-enter this and wipe again,
     /// forever.
+    ///
+    /// A second caller waits for the first one's answer. A check that could
+    /// not read the Keychain leaves the verdict pending, and the next call
+    /// starts another.
     func enforceWipeAtStartupOnce() async {
-        guard startupWipeVerdict == .pending, !startupCheckBegun else { return }
-        startupCheckBegun = true
+        guard startupWipeVerdict == .pending else { return }
+        if let startupCheck { return await startupCheck.value }
+        let check = Task {
+            await checkForOwedErase()
+            startupCheck = nil
+        }
+        startupCheck = check
+        await check.value
+    }
 
+    /// Whether work outside a window (a push, a background pull) may touch
+    /// the pairing or mail: the startup check has settled and no abandoned
+    /// wipe blocks the app. Waits for the check.
+    func mayWork() async -> Bool {
+        await enforceWipeAtStartupOnce()
+        return startupWipeVerdict != .pending && !graph.securityWipe.blockedByAbandonedWipe
+    }
+
+    private func checkForOwedErase() async {
         let graph = self.graph
         // Checked before the resume, and never cleared by anything but a clean
         // run: past the ceiling the app stops re-running the destructive pass,
@@ -354,15 +382,35 @@ final class AppEnvironment {
         // deleted the app-lock state the tripwire reads, so relying on the
         // tripwire alone would leave the rest undone forever. Re-running is
         // safe: every step is idempotent.
-        guard graph.securityWipe.hasInterruptedWipe || graph.appLockStore.tripwireBroken else {
-            startupWipeVerdict = .settled(nil)
+        //
+        // A pairing whose phone is already recorded for removal was being
+        // erased too, even when no marker says so.
+        let phoneOwed: Bool
+        do {
+            phoneOwed = try graph.phoneRemoval.isOwed(for: graph.securePairingStore.removalRecord())
+        } catch let error as KeychainStorage.KeychainError where error.status == errSecInteractionNotAllowed {
+            // Not unlocked since it started: that says nothing about what is
+            // owed. Nothing opens, nothing is erased; asked again when the app
+            // becomes active.
             return
+        } catch {
+            Log.app.error("Could not check for an unfinished erase: \(error)")
+            phoneOwed = false
         }
-        let result = await performSecurityWipe()
-        startupWipeVerdict = .settled(result)
+        let owed = graph.securityWipe.owedErase
+        if graph.appLockStore.tripwireBroken || owed == .wipe || (owed == nil && phoneOwed) {
+            startupWipeVerdict = .settled(await performSecurityWipe())
+        } else if let owed {
+            let result = await graph.makeAccountExit()
+                .run(removingContacts: owed == .unpairAndContacts, resuming: true).result
+            if result != .complete { wipeNotice = result }
+            startupWipeVerdict = .settled(result)
+        } else {
+            startupWipeVerdict = .settled(nil)
+        }
     }
 
-    private var startupCheckBegun = false
+    @ObservationIgnored private var startupCheck: Task<Void, Never>?
 
     /// Escape hatch from the app lock, offered by UnlockView after repeated
     /// authentication failures.

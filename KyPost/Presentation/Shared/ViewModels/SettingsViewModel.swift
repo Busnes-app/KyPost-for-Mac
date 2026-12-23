@@ -92,6 +92,8 @@ final class SettingsViewModel {
     /// `SingletonGraph.erasePreservedStoreStep`: a store file kept under an
     /// in-memory session belongs to the account being left too.
     private let erasePreservedStore: (() -> Bool)?
+    private let securityWipe: SecurityWipe
+    private let phoneRemoval: PhoneRemoval
     /// Bootstrap's cached custody and aliases (`PgpSendService.forgetAccount`).
     private let pgpSendService: PgpSendService?
     /// What Settings → Connection shows instead of the stored pairing. Set
@@ -120,6 +122,8 @@ final class SettingsViewModel {
         deregisterDeviceUseCase: DeregisterDeviceUseCase,
         pushNotificationDispatcher: PushNotificationDispatcher,
         erasePreservedStore: (() -> Bool)?,
+        securityWipe: SecurityWipe,
+        phoneRemoval: PhoneRemoval,
         enrollmentVault: EnrollmentVault? = nil,
         appLockManager: AppLockManager? = nil,
         pushRepository: PushRepository? = nil,
@@ -142,6 +146,8 @@ final class SettingsViewModel {
         self.deregisterDeviceUseCase = deregisterDeviceUseCase
         self.pushNotificationDispatcher = pushNotificationDispatcher
         self.erasePreservedStore = erasePreservedStore
+        self.securityWipe = securityWipe
+        self.phoneRemoval = phoneRemoval
         self.enrollmentVault = enrollmentVault
         self.appLockManager = appLockManager
         self.pushRepository = pushRepository
@@ -223,43 +229,40 @@ final class SettingsViewModel {
         guard await confirmDestructive(String(localized: "Remove this device's pairing")) else {
             return
         }
-        _ = await deregisterDeviceUseCase()
-        // Kept contacts must stay known as this account's, so another
-        // account is asked before they are uploaded to it.
-        contactSyncRepository?.recordAccountIfUnknown()
-        // A sign-on still in flight would otherwise re-pair right after this.
-        AppEnvironment.postSessionReset()
-        // A desktop session token an older build stored goes with it.
-        let pairingCleared = (try? securePairingStore.clear()) != nil
-            && (try? desktopSessionStore.clear()) != nil
-        // Everything else the account left on this device — the same list a
-        // pairing to another account runs.
-        let tornDown = await AccountTeardown(
-            erasePreservedStore: erasePreservedStore,
-            enrollmentVault: enrollmentVault,
-            pushRepository: pushRepository,
-            recipientPinStore: recipientPinStore,
-            mailSignatureStore: mailSignatureStore,
-            mailRepository: mailRepository,
-            pgpSendService: pgpSendService,
-            forgetInbox: onUnpaired,
-            legacyHTTPCache: legacyHTTPCache
-        ).run()
-        var contactsNote: String?
-        if removingContacts, let contactSyncRepository {
-            do {
-                try await contactSyncRepository.removeContactsFromThisDevice()
-            } catch let incomplete as ContactRemovalIncomplete {
-                contactsNote = incomplete.message
-            } catch {
-                contactsNote = "Contacts could not be removed: \(error.localizedDescription)"
-            }
-        }
-        let pairingNote = pairingCleared && tornDown
+        let (result, contactsNote) = await AccountExit(
+            securityWipe: securityWipe,
+            phoneRemoval: phoneRemoval,
+            securePairingStore: securePairingStore,
+            desktopSessionStore: desktopSessionStore,
+            // The same list a pairing to another account runs.
+            teardown: AccountTeardown(
+                erasePreservedStore: erasePreservedStore,
+                enrollmentVault: enrollmentVault,
+                pushRepository: pushRepository,
+                recipientPinStore: recipientPinStore,
+                mailSignatureStore: mailSignatureStore,
+                mailRepository: mailRepository,
+                pgpSendService: pgpSendService,
+                forgetInbox: onUnpaired,
+                legacyHTTPCache: legacyHTTPCache
+            ),
+            contactSyncRepository: contactSyncRepository,
+            deregister: { [deregisterDeviceUseCase] in _ = await deregisterDeviceUseCase() }
+        ).run(removingContacts: removingContacts)
+        await phoneRemoval.run()
+        let left: Set<String> = if case .incomplete(let steps, _) = result { Set(steps) } else { [] }
+        var pairingNote = left.isDisjoint(with: [AccountExit.Step.account, AccountExit.Step.pairing])
             ? "Pairing removed"
             : enrollmentVault?.mayHoldKey == true
             ? "Pairing removed, but this account's encryption key could not be erased completely from this device. No account can be paired here until it is gone. \(Brand.name) tries again each time you pair. If that keeps failing, unlock this device and pair again, then restart it and try once more, then contact support."
             : "Pairing removed, but some of this account's data could not be erased from this device."
+        if !phoneRemoval.leftToThePerson.isEmpty {
+            pairingNote += pairingNote.hasSuffix(".") ? "" : "."
+            pairingNote += " The server could not be told. Remove this phone in \(Brand.name) on the web."
+        } else if !phoneRemoval.pending.isEmpty {
+            pairingNote += pairingNote.hasSuffix(".") ? "" : "."
+            pairingNote += " Still telling the server to remove this phone."
+        }
         statusMessage = contactsNote.map { "\(pairingNote.hasSuffix(".") ? pairingNote : pairingNote + ".") \($0)" }
             ?? pairingNote
     }

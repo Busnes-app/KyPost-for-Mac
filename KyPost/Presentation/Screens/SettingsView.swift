@@ -23,6 +23,8 @@ struct SettingsView: View {
         deregisterDeviceUseCase: SingletonGraph.shared.deregisterDeviceUseCase,
         pushNotificationDispatcher: SingletonGraph.shared.pushNotificationDispatcher,
         erasePreservedStore: SingletonGraph.shared.erasePreservedStoreStep,
+        securityWipe: SingletonGraph.shared.securityWipe,
+        phoneRemoval: SingletonGraph.shared.phoneRemoval,
         enrollmentVault: SingletonGraph.shared.enrollmentVault,
         appLockManager: SingletonGraph.shared.appLockManager,
         pushRepository: SingletonGraph.shared.pushRepository,

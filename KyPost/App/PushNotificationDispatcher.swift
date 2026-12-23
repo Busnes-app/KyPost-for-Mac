@@ -283,7 +283,9 @@ extension PushNotificationDispatcher: UNUserNotificationCenterDelegate {
             }
 
         case Self.denyActionId:
-            guard let challengeId = userInfo["challengeId"] as? String else { return }
+            guard let challengeId = userInfo["challengeId"] as? String,
+                  await AppEnvironment.shared.mayWork()
+            else { return }
             // Deny needs no number — the backend ignores matchDigits on a deny.
             let outcome = await approveMfaChallenge(challengeId: challengeId, approved: false)
             Log.push.info("MFA deny outcome: \(String(describing: outcome))")

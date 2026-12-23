@@ -19,6 +19,14 @@
 import Foundation
 import os
 
+/// Which erase a set marker owes.
+nonisolated enum OwedErase: String, Sendable {
+    case wipe
+    /// Leaving an account, by unpairing or by signing in to another. The person's contacts stay.
+    case unpair
+    case unpairAndContacts
+}
+
 nonisolated final class WipeStateStore: Sendable {
     /// Every key here begins with this, and the defaults sweep skips the
     /// prefix rather than a list of names — a list goes stale the first time a
@@ -28,6 +36,7 @@ nonisolated final class WipeStateStore: Sendable {
 
     private enum Key {
         static let inProgress = "wipe.inProgress"
+        static let owed = "wipe.owed"
         static let attempts = "wipe.attempts"
         static let abandoned = "wipe.abandoned"
         static let failedSteps = "wipe.failedSteps"
@@ -54,6 +63,14 @@ nonisolated final class WipeStateStore: Sendable {
     var inProgress: Bool {
         defaults.bool(forKey: Key.inProgress)
             || keychainFlag(Key.inProgress) || keychainFlag(Key.abandoned)
+    }
+
+    /// A full wipe unless both copies name the same smaller erase: a missing, damaged or changed one never
+    /// erases less than was asked.
+    var owed: OwedErase {
+        guard let named = defaults.string(forKey: Key.owed).flatMap(OwedErase.init(rawValue:)) else { return .wipe }
+        guard let keychain else { return named }
+        return (try? keychain.string(forKey: Key.owed)) == named.rawValue ? named : .wipe
     }
 
     var attempts: Int { defaults.integer(forKey: Key.attempts) }
@@ -97,9 +114,16 @@ nonisolated final class WipeStateStore: Sendable {
     /// An abandoned episode is over even though its marker is still set, so it
     /// does not lend its spent counter to the next one.
     @discardableResult
-    func begin(hostileLocationEnabled: Bool) -> Bool {
+    func begin(hostileLocationEnabled: Bool, owed: OwedErase = .wipe) -> Bool {
         let posture = hostileLocationEnabled || defaults.bool(forKey: Key.hostileLocationWasEnabled)
-        let resuming = defaults.bool(forKey: Key.inProgress) && !abandoned
+        let resuming = defaults.bool(forKey: Key.inProgress) && !abandoned && self.owed == owed
+        // Before the marker: a marker without it is a full wipe.
+        defaults.set(owed.rawValue, forKey: Key.owed)
+        do {
+            try keychain?.set(owed.rawValue, forKey: Key.owed)
+        } catch {
+            Log.app.error("Could not mirror which erase is owed into the Keychain: \(error)")
+        }
         defaults.set(true, forKey: Key.inProgress)
         setKeychainFlag(Key.inProgress, true)
         defaults.set(posture, forKey: Key.hostileLocationWasEnabled)
@@ -136,6 +160,8 @@ nonisolated final class WipeStateStore: Sendable {
         defaults.removeObject(forKey: Key.hostileLocationWasEnabled)
         try? keychain?.remove(Key.inProgress)
         try? keychain?.remove(Key.abandoned)
+        defaults.removeObject(forKey: Key.owed)
+        try? keychain?.remove(Key.owed)
     }
 
     // MARK: - Keychain mirror

@@ -11,7 +11,7 @@
 import Foundation
 
 /// Whose keys these are. Compared whole: a key is only ever kept for exactly this account.
-nonisolated struct SignInAccount: Equatable, Sendable {
+nonisolated struct SignInAccount: Codable, Equatable, Sendable {
     var issuer: String
     var orgId: String
     var userId: String

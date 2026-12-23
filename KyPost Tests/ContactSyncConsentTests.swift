@@ -65,7 +65,9 @@ import Testing
             deviceRegistrationService: graph.deviceRegistrationService,
             deregisterDeviceUseCase: graph.deregisterDeviceUseCase,
             pushNotificationDispatcher: graph.pushNotificationDispatcher,
-            erasePreservedStore: graph.erasePreservedStoreStep
+            erasePreservedStore: graph.erasePreservedStoreStep,
+            securityWipe: graph.securityWipe,
+            phoneRemoval: graph.phoneRemoval
         )
         return Harness(graph: graph, store: store, exporter: exporter, viewModel: viewModel)
     }

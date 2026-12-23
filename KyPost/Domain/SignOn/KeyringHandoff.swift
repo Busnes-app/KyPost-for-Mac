@@ -20,6 +20,9 @@ nonisolated struct HostedMail: Equatable, Sendable {
     static let production = HostedMail(host: "mail.krotri.app", issuer: "https://id.krotri.app")
     static let staging = HostedMail(host: "mail.staging.krotri.app", issuer: "https://id.staging.krotri.app")
 
+    /// A staging build signs in to staging only.
+    static let current = (Bundle.main.bundleIdentifier ?? "").hasSuffix(".staging") ? staging : production
+
     static let clientId = "kypost"
     static let callbackPath = "/auth/ios/callback"
     var origin: String { "https://\(host)" }

@@ -82,8 +82,7 @@ and the addresses replies leave out; a load in flight is voided); notification
 history and pull cursor; recipient pins; mail signature; cached mail and cursors; the relay responses and cookies
 an older build's `.default` relay session left in `URLCache.shared` and
 `HTTPCookieStorage.shared`; the inbox's held actions and rows).
-`SettingsViewModel.unpair` runs it after clearing the pairing (and an older
-build's desktop session token), and a
+An unpair runs it through `AccountExit` (below), and a
 registration that stores a pairing for another `sub` or server over the
 current one runs it first (`DeviceRegistrationService.onAccountReplaced`,
 wired to `SingletonGraph.makeAccountTeardown`); an unreadable previous
@@ -102,6 +101,17 @@ Another account's pairing is then saved only through `whileNoKeyRemains`, which
 checks and saves in one step under the vault's lock: an enrollment that began
 behind the teardown has either stored its key, which stops the pairing, or
 finds the new pairing and writes nothing.
+
+**An unpair is `AccountExit`, under the wipe's marker.** Order: raise the
+epoch (`postSessionReset`), marker, removal record (or the best-effort
+deregister of a phone paired by link), retire the pairing, `AccountTeardown`,
+then the pairing, then the contacts if chosen. Mail goes before the pairing:
+without a marker, a removal record that matches the pairing is all that says
+an erase is owed. Contacts the person must allow the app to remove are a note,
+not a failed step. A replacement (`SingletonGraph.replaceAccount`) uses the same
+marker, and deletes the old pairing itself only when it was a sign-in. While an
+erase is owed, pairing another account runs the teardown first
+(`previousKeyRemains`), or the next launch would run it over the new account.
 
 **The pairing being left is retired, not just outlived.** A replacement keeps
 the old pairing readable until the new one is saved, so each teardown step
@@ -177,9 +187,24 @@ state to disable the lock got the inbox rendered with every cached message
 intact and the wipe landed a few hundred milliseconds later.
 
 - **Once per process.** A wipe rebuilds the graph and a rebuild re-runs
-  `onLaunch`; without the guard the app would wipe itself in a loop.
+  `onLaunch`; without the guard the app would wipe itself in a loop. Callers at
+  once share one check.
+- **It finishes the erase that is owed, never less.** `WipeStateStore.owed` says
+  which: a full wipe unless both marker copies name the same smaller one. An
+  unpair resumes as `AccountExit` and keeps the contacts the person kept. With no
+  marker, a removal record for the phone whose pairing is still here
+  (`PhoneRemoval.isOwed`) is a full wipe; a record for any other phone erases
+  nothing.
+- **A closed Keychain is not an answer.** The verdict stays pending, nothing opens
+  or is erased, and the next foreground asks again.
+- **Nothing works before it settles.** `onForeground` waits for it, and pushes,
+  background pulls, wake polls and an MFA deny ask `AppEnvironment.mayWork()`. A
+  new entry point outside the main window does too.
+- `PhoneRemovalRunner` runs `PhoneRemoval` after it, on activation, when the
+  network returns and when a wait ends. It is not gated on the app lock.
 - `AppEnvironment.performSecurityWipe` reads the pairing **before** the steps
-  run (the `pairing` step deletes what the deregister authenticates with),
+  run (the `pairing` step deletes what the deregister authenticates with; a
+  signed-in phone gets its removal record as the first step instead),
   records `wipeNotice` **before** the rebuild (the rebuild replaces the graph a
   notice stored there would live in), and rebuilds last — which is what closes
   the SwiftData file descriptors on the store the wipe unlinked.

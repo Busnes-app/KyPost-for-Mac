@@ -212,7 +212,7 @@ struct KyPostApp: App {
         } else {
             VStack(spacing: 0) {
                 if let notice = environment.wipeNotice {
-                    SecurityWipeNoticeBanner(result: notice) { environment.dismissWipeNotice() }
+                    SecurityWipeNoticeBanner(result: notice, removal: graph.phoneRemoval) { environment.dismissWipeNotice() }
                 }
                 appContent
             }

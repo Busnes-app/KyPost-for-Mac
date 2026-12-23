@@ -34,6 +34,11 @@ nonisolated final class KeychainStorage: Sendable {
         self.accessible = accessible
     }
 
+    /// A separate service beside this one.
+    func sibling(_ name: String, accessible: Accessible) -> KeychainStorage {
+        KeychainStorage(service: "\(service).\(name)", accessible: accessible)
+    }
+
     func set(_ value: String, forKey key: String) throws {
         try setData(Data(value.utf8), forKey: key)
     }

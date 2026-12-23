@@ -8,6 +8,9 @@
   theme, Keystone replaces Ocean and Damson replaces Ky, matching the other Krotri apps.
   If you used Busnes, your light or dark choice is kept; Ocean and Ky become Heather.
 
+- **An interrupted unpair finishes by itself.** If the app is closed or something cannot be
+  erased while you unpair, the next start finishes the job before anything opens. Contacts
+  you chose to keep stay. Notifications and background checks wait for that as well.
 - **A device key that could never work is refused when it arrives.** Some malformed X-Wing
   keys (a low-order X25519 half) passed the first check and failed only when the app tried
   to encrypt with them.

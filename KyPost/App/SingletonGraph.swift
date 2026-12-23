@@ -383,9 +383,13 @@ final class SingletonGraph {
             // The kept contacts are the account being left's; the next sync
             // asks before uploading them to the new one (owner Q1).
             self?.contactSyncRepository.recordAccountIfUnknown()
-            return await self?.makeAccountTeardown().run() ?? false
+            return await self?.replaceAccount() ?? false
         }
-        service.previousKeyRemains = { [weak self] in self?.enrollmentVault.mayHoldKey ?? true }
+        // An erase still owed would run at the next launch, over the new account: finish it first.
+        service.previousKeyRemains = { [weak self] in
+            guard let self else { return true }
+            return enrollmentVault.mayHoldKey || securityWipe.owedErase != nil
+        }
         service.whileNoKeyRemains = { [weak self] save in
             try self?.enrollmentVault.whileNoKeyRemains(save) ?? false
         }
@@ -422,6 +426,10 @@ final class SingletonGraph {
 
     lazy var wipeStateStore = WipeStateStore(defaults: userDefaults, keychain: keychain)
     lazy var securityWipe = SecurityWipe(state: wipeStateStore)
+    lazy var phoneRemoval = PhoneRemoval(
+        store: PhoneRemovalStore(items: keychain.sibling("phoneRemoval", accessible: .whenUnlocked)),
+        transport: HTTPClient.streamTransport(session: relaySession)
+    )
 
     lazy var appLockManager = AppLockManager(store: appLockStore)
     lazy var credentialGateService = CredentialGateService(
@@ -459,6 +467,41 @@ final class SingletonGraph {
             pgpSendService: pgpSendService,
             forgetInbox: { [weak self] in self?.inboxViewModel.forgetAccount() }
         )
+    }
+
+    func makeAccountExit() -> AccountExit {
+        AccountExit(
+            securityWipe: securityWipe,
+            phoneRemoval: phoneRemoval,
+            securePairingStore: securePairingStore,
+            desktopSessionStore: desktopSessionStore,
+            teardown: makeAccountTeardown(),
+            contactSyncRepository: contactSyncRepository,
+            deregister: { [deregisterDeviceUseCase] in _ = await deregisterDeviceUseCase() }
+        )
+    }
+
+    /// The teardown before another account's pairing is saved over this one, under the marker an unpair uses. A
+    /// signed-in phone's pairing goes too, once the record for the server is written; one paired by QR stays
+    /// until the new one replaces it, so a failed pairing can be tried again.
+    private func replaceAccount() async -> Bool {
+        let record = AccountExit.removalRecord(securePairingStore)
+        var steps = [
+            WipeStep("phoneRemoval") { [phoneRemoval] in
+                if let record { phoneRemoval.remember(record) }
+            },
+            WipeStep(AccountExit.Step.account) { [weak self] in
+                guard await self?.makeAccountTeardown().run() == true else {
+                    throw WipeStepFailure("some of the account's data is still here")
+                }
+            },
+        ]
+        if record != nil {
+            steps.append(WipeStep(AccountExit.Step.pairing) { [securePairingStore] in try securePairingStore.clear() })
+        }
+        let result = await securityWipe.run(steps: steps, owed: .unpair)
+        if record != nil { Task { [phoneRemoval] in await phoneRemoval.run() } }
+        return result == .complete
     }
 
     // MARK: - Lifecycle

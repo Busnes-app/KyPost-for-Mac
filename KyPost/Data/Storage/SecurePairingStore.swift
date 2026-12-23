@@ -9,6 +9,15 @@
 
 import Foundation
 
+/// What a pairing made by a Krotri Account sign-in adds: whose it is, and which phone the server must forget
+/// when it goes.
+nonisolated struct PairedSignIn: Codable, Equatable, Sendable {
+    var account: SignInAccount
+    var deviceId: String
+    /// The server refuses the phone from then on (`hardExpiresAt`).
+    var endsAt: Date
+}
+
 /// Credentials produced by a successful native-pair registration.
 struct Pairing: Equatable, Sendable {
     var sub: String
@@ -23,6 +32,8 @@ struct Pairing: Equatable, Sendable {
     var pairingToken: String
     var lastDeviceId: String?
     var pairedAt: Date
+    /// Nil for a pairing by QR or link.
+    var signIn: PairedSignIn?
 }
 
 /// Hooks the credential gate installs on SecurePairingStore. While
@@ -62,9 +73,11 @@ final class SecurePairingStore: @unchecked Sendable {
         /// The lowercased host `pinnedSpkiHash` was captured on. A pin stored
         /// before this key existed has none and belongs to the stored srv.
         static let pinnedSpkiHost = "pinnedSpkiHost"
+        static let signIn = "signIn"
+        /// `signIn` goes last: while it is here, a removal record for its phone says the erase is unfinished.
         static let all = [
             sub, deviceSecret, srv, registrationUrl, pairingToken,
-            lastDeviceId, pairedAtTimestamp, pinnedSpkiHash, pinnedSpkiHost,
+            lastDeviceId, pairedAtTimestamp, pinnedSpkiHash, pinnedSpkiHost, signIn,
         ]
     }
 
@@ -204,6 +217,30 @@ final class SecurePairingStore: @unchecked Sendable {
         } else {
             try keychain.remove(Key.lastDeviceId)
         }
+        if let signIn = pairing.signIn {
+            try keychain.setData(JSONEncoder().encode(signIn), forKey: Key.signIn)
+        } else {
+            try keychain.remove(Key.signIn)
+        }
+    }
+
+    /// What the server needs to forget this phone; nil when no sign-in is stored. Works on a half-erased
+    /// pairing. Without a secret when the credential gate holds it and the app is locked.
+    func removalRecord(now: Date = Date()) throws -> PhoneRemovalRecord? {
+        lock.lock()
+        defer { lock.unlock() }
+        guard let data = try keychain.data(forKey: Key.signIn) else { return nil }
+        // A damaged item still means a phone was signed in. The server's own limit comes no later than 30 days.
+        let signIn = try? JSONDecoder().decode(PairedSignIn.self, from: data)
+        let lastDeviceId = try keychain.string(forKey: Key.lastDeviceId)
+        guard let deviceId = signIn?.deviceId ?? lastDeviceId, !deviceId.isEmpty else { return nil }
+        let secret = secretGate == nil ? try keychain.string(forKey: Key.deviceSecret) : try? secretGate?.read()
+        return PhoneRemovalRecord(
+            deviceId: deviceId,
+            deviceSecret: secret.flatMap { $0.isEmpty ? nil : $0 },
+            origin: try keychain.string(forKey: Key.srv) ?? HostedMail.current.origin,
+            endsAt: signIn?.endsAt ?? now.addingTimeInterval(30 * 86_400)
+        )
     }
 
     /// Returns nil unless all required fields (sub, srv, pairingToken) are
@@ -237,7 +274,8 @@ final class SecurePairingStore: @unchecked Sendable {
             registrationUrl: try keychain.string(forKey: Key.registrationUrl),
             pairingToken: pairingToken,
             lastDeviceId: try keychain.string(forKey: Key.lastDeviceId),
-            pairedAt: pairedAt
+            pairedAt: pairedAt,
+            signIn: try keychain.data(forKey: Key.signIn).flatMap { try? JSONDecoder().decode(PairedSignIn.self, from: $0) }
         )
     }
 

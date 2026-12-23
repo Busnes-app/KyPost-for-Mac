@@ -88,8 +88,12 @@ final class SecurityWipe {
     /// wipe that could not delete everything leaves the lock in place, so no
     /// path presents an unlocked app over data that is still here. Its own
     /// failure makes the run incomplete.
+    ///
+    /// `owed` names a smaller erase (`AccountExit`), which then resumes as itself. It cannot stand in for a full
+    /// wipe that is still owed: its steps run, and that wipe's marker stays.
     func run(
         steps: [WipeStep],
+        owed: OwedErase = .wipe,
         hostileLocationEnabled: Bool = false,
         restoreHostileLocation: (() throws -> Void)? = nil,
         release: WipeStep? = nil
@@ -98,7 +102,9 @@ final class SecurityWipe {
         // halfway is worse than one that never started, and this runs while an
         // attacker may be holding the machine — force-quitting is one keystroke
         // away.
-        let posture = state.begin(hostileLocationEnabled: hostileLocationEnabled)
+        let wipeStaysOwed = owed != .wipe && owedErase == .wipe
+        let posture = wipeStaysOwed
+            ? false : state.begin(hostileLocationEnabled: hostileLocationEnabled, owed: owed)
 
         var failed: [String] = []
         for step in steps {
@@ -132,6 +138,9 @@ final class SecurityWipe {
             }
         }
 
+        if wipeStaysOwed {
+            return failed.isEmpty ? .complete : .incomplete(failedSteps: failed.sorted(), willRetry: true)
+        }
         guard !failed.isEmpty else {
             state.clear()
             return .complete
@@ -175,4 +184,7 @@ final class SecurityWipe {
     /// True of both a resumable wipe and an abandoned one, which mean opposite
     /// things — ask `abandonedWipe` first.
     var hasInterruptedWipe: Bool { state.inProgress }
+
+    /// The erase an interrupted run left unfinished; nil when none is.
+    var owedErase: OwedErase? { state.inProgress ? state.owed : nil }
 }

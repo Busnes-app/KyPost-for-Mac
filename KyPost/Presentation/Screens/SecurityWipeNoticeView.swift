@@ -103,6 +103,7 @@ struct SecurityWipeNoticeBanner: View {
     @Environment(\.theme) private var theme
 
     let result: WipeResult
+    let removal: PhoneRemoval
     let onDismiss: () -> Void
 
     var body: some View {
@@ -112,6 +113,11 @@ struct SecurityWipeNoticeBanner: View {
             VStack(alignment: .leading, spacing: 4) {
                 Text(title).font(AppFont.ui(13, weight: .semibold))
                 Text(message).font(AppFont.ui(12))
+                if !removal.leftToThePerson.isEmpty {
+                    Text("The server could not be told. Remove this phone in \(Brand.name) on the web.").font(AppFont.ui(12))
+                } else if !removal.pending.isEmpty {
+                    Text("Still telling the server to remove this phone.").font(AppFont.ui(12))
+                }
             }
             .foregroundStyle(theme.inkStrong)
             Spacer(minLength: 8)

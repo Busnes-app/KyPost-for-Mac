@@ -22,7 +22,7 @@ enum PushLifecycle {
         // rebuild re-runs this function. The root view holds a neutral
         // placeholder until the verdict settles, so no screen reads cached data
         // the tripwire is about to have erased.
-        Task { await AppEnvironment.shared.enforceWipeAtStartupOnce() }
+        startupCheck()
         // Memory pressure is the moment the kernel starts looking for pages to
         // swap, and a private key written to a swap file has outlived every
         // boundary this app controls.
@@ -69,6 +69,24 @@ enum PushLifecycle {
         }
     }
 
+    private static var isCheckingAtStartup = false
+
+    /// Runs the startup check, and then the foreground work that waited for it.
+    private static func startupCheck() {
+        guard AppEnvironment.shared.startupWipeVerdict == .pending, !isCheckingAtStartup else { return }
+        isCheckingAtStartup = true
+        Task {
+            await AppEnvironment.shared.enforceWipeAtStartupOnce()
+            isCheckingAtStartup = false
+            guard AppEnvironment.shared.startupWipeVerdict != .pending else { return }
+            PhoneRemovalRunner.kick()
+#if os(iOS)
+            guard UIApplication.shared.applicationState == .active else { return }
+#endif
+            onForeground()
+        }
+    }
+
     static var registersForRemoteNotifications: Bool { !SingletonGraph.shared.isDemo }
 
     /// A graph rebuild (Hostile Location Protection toggle) needs the launch
@@ -90,6 +108,8 @@ enum PushLifecycle {
         let token = deviceToken.map { String(format: "%02x", $0) }.joined()
         let graph = SingletonGraph.shared
         graph.pushSettingsStore.lastDeviceToken = token
+        // Before the startup check settles, `onForeground` registers it.
+        guard MailAccessGate.isOpen() else { return }
         Task {
             // Re-registration for safety on every token change (spec §3).
             await graph.deviceRegistrationService.reregisterIfPaired(deviceToken: token)
@@ -97,6 +117,10 @@ enum PushLifecycle {
     }
 
     static func onForeground() {
+        // Nothing reads the pairing or mail while an erase may still be owed.
+        // The check ends by calling this again.
+        guard AppEnvironment.shared.startupWipeVerdict != .pending else { return startupCheck() }
+        PhoneRemovalRunner.kick()
         let graph = SingletonGraph.shared
         // A return inside the grace period cancels the pending lock; one after
         // it engages the lock before anything below can read the cache.
@@ -170,6 +194,7 @@ enum PushLifecycle {
     }
 
     static func onRemoteNotification(_ userInfo: [AnyHashable: Any]) async {
+        guard await AppEnvironment.shared.mayWork() else { return }
         await SingletonGraph.shared.pushNotificationDispatcher.handleIncoming(userInfo: userInfo)
     }
 }
@@ -346,7 +371,9 @@ final class AppDelegate: NSObject, UIApplicationDelegate {
                 // Same gate as onForeground. Without it, background refresh
                 // kept pulling and posting local notifications — sender and
                 // subject included — onto the lock screen of a locked app.
-                if SingletonGraph.shared.appLockManager.resolvePendingLock() {
+                guard await AppEnvironment.shared.mayWork(),
+                      !SingletonGraph.shared.appLockManager.resolvePendingLock()
+                else {
                     task.setTaskCompleted(success: false)
                     return
                 }
@@ -533,7 +560,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                 // Same lock gate as onForeground and iOS background refresh:
                 // waking from a screen lock wakes a locked app, and the
                 // deferred poll runs from onUnlock instead.
-                guard !SingletonGraph.shared.appLockManager.resolvePendingLock() else { return }
+                guard await AppEnvironment.shared.mayWork(),
+                      !SingletonGraph.shared.appLockManager.resolvePendingLock()
+                else { return }
                 await SingletonGraph.shared.pullPollingScheduler.pollNow()
             }
         }
