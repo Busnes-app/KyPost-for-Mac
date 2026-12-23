@@ -22,6 +22,9 @@ Own the Go bridge and the XCFramework consumed by the Swift app.
 - Bind upstream's six packages and `pqc` into ONE framework/runtime using upstream
   `build.sh apple`. Preserve mobile/ios tags and all Apple slices.
 - Preserve `-X=runtime.godebugDefault=asyncpreemptoff=1` and the per-slice check.
+- The build script patches the pinned gomobile source: one architecture at a time, and a failed
+  `go list` is reported instead of leaving an empty go.mod. Its anchors stop the build if a new
+  gomobile differs.
 - Pin gomobile in `gopenpgp.env`; source downloads use Go checksums. Builds are
   not bit-reproducible. No prebuilt-release fallback: it would omit the bridge.
 - Generated upstream staging and framework stay ignored. Source builds require

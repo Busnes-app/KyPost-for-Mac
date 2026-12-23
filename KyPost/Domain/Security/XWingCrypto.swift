@@ -78,7 +78,7 @@ nonisolated enum XWingCrypto {
         return try? KEM.PublicKey(rawRepresentation: key)
     }
 
-    /// False for a low-order share. Every X25519 private key is a multiple of 8, so any of them gives
+    /// False for a low-order share. Every clamped X25519 scalar is a multiple of 8, so any of them gives
     /// zero with such a share, and CryptoKit refuses that. Without this the key would pass here and
     /// only fail later, in `seal`.
     private static func hasUsableX25519Share(_ share: Data) -> Bool {
