@@ -1466,6 +1466,24 @@ private final class ResponseQueue: @unchecked Sendable {
         #expect(env.repository.health.keptFromAnotherAccount == nil)
     }
 
+    /// The same server written differently is the same account; another port is not.
+    @Test(arguments: [(":443", true), ("/", true), (":8443", false), ("/other", false)])
+    func theContactsOwnerIsTheAccountNotItsSpelling(suffix: String, isSame: Bool) async throws {
+        let env = try makeEnvironment()
+        try await env.repository.sync()
+        try await env.dao.upsert(contacts: [makeContact(uid: "a-1", name: "Synced")])
+        let paired = try #require(try env.pairingStore.loadPairing())
+        let host = try #require(URL(string: server)?.host())
+        try env.pairingStore.savePairing(Pairing(
+            sub: paired.sub, deviceSecret: "s2", srv: "HTTPS://" + host.uppercased() + suffix, registrationUrl: nil,
+            pairingToken: "pt-2", lastDeviceId: nil, pairedAt: Date()
+        ))
+
+        _ = try? await env.repository.sync()
+
+        #expect(env.repository.health.keptFromAnotherAccount == (isSame ? nil : 1))
+    }
+
     /// Bring them: each goes to B as a new contact, with A's uids and
     /// deletes dropped.
     @Test func bringingThemSendsThemAsNewContacts() async throws {

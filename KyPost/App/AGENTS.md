@@ -336,7 +336,7 @@ and `PullHeartbeatPolicy.decide` says whether a tick touches the network:
   so a failing relay is not retried every tick). A pull answer of "push" is
   not "stop".
 - `lastRegisteredAt` is set by a new pairing only. Routine re-registration of
-  the same account (same `sub` and `srv`) keeps it: it proves the relay
+  the same account (`MailAccount`) keeps it: it proves the relay
   answers, not that APNs delivers. A same-account pairing with no stamp yet
   (it predates the stamp) gets one, and then
   `DeviceRegistrationService.reconcileExistingPairingPushes` records its

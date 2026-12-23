@@ -418,6 +418,11 @@ final class ContactSyncRepository {
         "\(pairing.sub)\n\(pairing.srv)"
     }
 
+    private static func names(_ owner: String, _ pairing: Pairing) -> Bool {
+        let parts = owner.split(separator: "\n", maxSplits: 1, omittingEmptySubsequences: false).map(String.init)
+        return parts.count == 2 && MailAccount(sub: parts[0], srv: parts[1]) == MailAccount(pairing)
+    }
+
     /// Before any request: contacts synced with another account never reach
     /// this one unasked. The cursor is always reset on a change of account
     /// (it is a position in the other account's history). With contacts or
@@ -425,8 +430,7 @@ final class ContactSyncRepository {
     /// "Bring your N contacts into …?". Re-pairing the same account changes
     /// nothing.
     private func checkAccount(of pairing: Pairing) async throws {
-        let account = Self.accountKey(pairing)
-        if let owner = cursorStore.account, owner != account {
+        if let owner = cursorStore.account, !Self.names(owner, pairing) {
             cursorStore.reset()
             cursorStore.createsInFlight = false
             let held = try await contactDAO.count()
@@ -438,7 +442,7 @@ final class ContactSyncRepository {
             pendingDeletesStore.clear()
             verifiedKeyStore?.clear()
         }
-        cursorStore.account = account
+        cursorStore.account = Self.accountKey(pairing)
         health.recordKeptFromAnotherAccount(nil)
     }
 

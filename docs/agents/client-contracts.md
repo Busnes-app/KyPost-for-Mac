@@ -79,7 +79,10 @@ Each rule below is a defect someone already found once.
 ### A compose window belongs to one account (`ComposeViewModel.account`)
 
 - **Bound when it opens, by `sub` and server** (`MailAccount`), not by
-  `pairedAt`: pairing the same account again is not a change. A window opened
+  `pairedAt`: pairing the same account again is not a change. It compares the
+  canonical base URL (`ContactSyncRelay.canonicalBaseURL`), and everything that
+  asks "is this the same account?" (registration, what `keptFor` keeps, the
+  contacts' owner) goes through it, never through `srv` itself. A window opened
   while unpaired takes the first account paired. macOS archives it in
   `ComposeDraft.account`, written as soon as the window has one, so a restored
   window still knows whose it is. **An archive without it is nobody's**
@@ -989,7 +992,7 @@ old sentence edited out.
   expected = the link's `pin=`, else the pin stored for that host. A link pin
   differing from a stored one is refused (remove the pairing in Settings →
   Connection first) — never swapped in — with one exception (owner Q2 A,
-  2026-11-04): a link for the account already paired (same `sub` and `srv`,
+  2026-11-04): a link for the account already paired (`MailAccount`,
   `linkRepinsStoredPin`) re-pins when the user confirms the confirm screen's
   warning, "This server's certificate changed since you paired. Only continue
   if you just opened this link from your own KyPost web page."; only that
@@ -1161,7 +1164,8 @@ staging build alone until hosted Mail has passed its end-to-end tests there.
   A reply that is cut short, incomplete or not `200` ends the attempt. The exchange's
   reply is read `deviceId` and `deviceSecret` first (`CreatedPhone`): whatever else is
   missing or unreadable, that phone gets its removal record. Without a readable
-  `hardExpiresAt` the record has no end but the server's own answer.
+  `hardExpiresAt` the record ends after the server's limit of 30 days and two more for a
+  wrong clock (`PhoneRemovalRecord.longestLife`).
 - **Phones the server must still forget** are in `PhoneRemovalStore`: one item per
   device with its ID, secret, server and end time, in a Keychain service of its own
   (`WhenUnlockedThisDeviceOnly`). They are not a pairing. An erase writes them

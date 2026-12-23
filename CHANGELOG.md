@@ -14,6 +14,8 @@
   Data that an interrupted unpair in an older version left behind is erased too. On a new
   iPhone restored from an older version's backup, pair again, then set your signature and
   verify your contacts' keys again.
+- **Pairing again with your server's address written differently keeps your data.** Capital
+  letters or an explicit `:443` no longer make it another account.
 - **Unpairing removes the app's notifications** from Notification Center.
 - **A device key that could never work is refused when it arrives.** Some malformed X-Wing
   keys (a low-order X25519 half) passed the first check and failed only when the app tried

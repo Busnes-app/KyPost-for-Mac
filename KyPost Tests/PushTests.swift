@@ -878,6 +878,11 @@ private func makePairing(lastDeviceId: String? = "dev-1", deviceSecret: String =
         var pinned = params
         pinned.pin = "hash-renewed"
         #expect(env.service.linkRepinsStoredPin(pinned))
+        for (suffix, isSame) in [(":443", true), (":8443", false)] {
+            var respelled = PairingParams(sub: params.sub, srv: "HTTPS://" + relayHost.uppercased() + suffix, pt: "pt")
+            respelled.pin = "hash-renewed"
+            #expect(env.service.linkRepinsStoredPin(respelled) == isSame)
+        }
         let outcome = await env.service.pair(params: pinned, deviceToken: "t", allowingRepin: true)
 
         guard case .success = outcome else {

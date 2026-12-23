@@ -34,7 +34,7 @@ struct ContactSyncRelay: Equatable {
     /// (443 for https, 80 for http), the path kept as is but for trailing
     /// slashes. Query, fragment and user info are dropped: they don't pick
     /// a deployment.
-    static func canonicalBaseURL(fromSrv srv: String) -> String {
+    nonisolated static func canonicalBaseURL(fromSrv srv: String) -> String {
         let trimmed = srv.trimmingCharacters(in: .whitespacesAndNewlines)
         guard let components = URLComponents(string: trimmed),
               let scheme = components.scheme?.lowercased(),

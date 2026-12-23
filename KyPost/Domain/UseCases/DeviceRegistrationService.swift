@@ -250,7 +250,7 @@ final class DeviceRegistrationService {
     }
 
     /// Whether pairing `params` would replace this device's pin for the
-    /// account it is already paired to: same `sub` and `srv`, a stored pin,
+    /// account it is already paired to (`MailAccount`): a stored pin,
     /// and a link pin that differs. The confirm screen then warns, and only
     /// its confirmation passes `allowingRepin`. Any other pin conflict stays
     /// refused.
@@ -258,7 +258,7 @@ final class DeviceRegistrationService {
         guard let linkPin = params.pin,
               let host = SecurePairingStore.host(ofServer: params.srv),
               let pairing = try? securePairingStore.loadActivePairing(),
-              pairing.sub == params.sub, pairing.srv == params.srv,
+              MailAccount(pairing) == MailAccount(sub: params.sub, srv: params.srv),
               let storedPin = try? securePairingStore.pinnedSpkiHash(forHost: host)
         else { return false }
         return linkPin != storedPin
@@ -563,8 +563,8 @@ final class DeviceRegistrationService {
         // while locked: a lock during a routine re-registration is not
         // another account, and must not erase this one.
         let previous = Result { try securePairingStore.loadAccount() }
-        let previousAccount = (try? previous.get()) ?? nil
-        let isSameAccount = previousAccount?.sub == params.sub && previousAccount?.srv == params.srv
+        let next = MailAccount(sub: params.sub, srv: params.srv)
+        let isSameAccount = ((try? previous.get()) ?? nil).map { MailAccount(sub: $0.sub, srv: $0.srv) } == next
         // A re-registration speaks only for the account it started under. One
         // that answers after another account was paired (or this one
         // removed) stores nothing: it would erase that account and restore
@@ -576,7 +576,7 @@ final class DeviceRegistrationService {
         // The same account, paired before `lastRegisteredAt` existed.
         let isExistingPairingWithoutStamp = isSameAccount && pushSettingsStore.lastRegisteredAt == nil
         let replacesAccount: Bool = switch previous {
-        case .success(let account?): account.sub != params.sub || account.srv != params.srv
+        case .success(.some): !isSameAccount
         // Asked again after the wait: a sign-in may have been saved meanwhile.
         case .success(nil): await previousKeyRemains() || !isUnpaired
         case .failure: true
@@ -586,7 +586,7 @@ final class DeviceRegistrationService {
         // new account. The previous pairing stays, so a retry runs the
         // teardown again.
         let previousAccountRemains = RegistrationOutcome.failure(String(localized: "Registered, but this device could not erase the previous account's data, so the new pairing was not saved. Try again."))
-        if replacesAccount, let onAccountReplaced, !(await onAccountReplaced(MailAccount(sub: params.sub, srv: params.srv))) {
+        if replacesAccount, let onAccountReplaced, !(await onAccountReplaced(next)) {
             return previousAccountRemains
         }
         if let cancelled = cancellation(of: attempt) { return cancelled }

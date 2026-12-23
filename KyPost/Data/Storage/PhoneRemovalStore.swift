@@ -22,6 +22,9 @@ nonisolated struct PhoneRemovalRecord: Codable, Equatable, Sendable, CustomStrin
     /// The server refuses the device from then on, so nothing is owed any more.
     let endsAt: Date
 
+    /// For a phone whose end the server did not say readably: its own limit is 30 days, and this clock may be wrong.
+    static let longestLife: TimeInterval = 32 * 86_400
+
     var description: String { "PhoneRemovalRecord(redacted)" }
     var debugDescription: String { description }
 }

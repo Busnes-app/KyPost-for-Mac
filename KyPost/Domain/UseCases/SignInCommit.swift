@@ -89,9 +89,11 @@ struct SignInCommit {
         await phoneRemoval.run()
     }
 
-    /// Without a readable end only the server's own answer ends the record.
     private func removalRecord(_ phone: CreatedPhone, secret: String?, origin: String) -> PhoneRemovalRecord {
-        PhoneRemovalRecord(deviceId: phone.deviceId, deviceSecret: secret, origin: origin, endsAt: phone.endsAt ?? .distantFuture)
+        PhoneRemovalRecord(
+            deviceId: phone.deviceId, deviceSecret: secret, origin: origin,
+            endsAt: phone.endsAt ?? Date(timeIntervalSinceNow: PhoneRemovalRecord.longestLife)
+        )
     }
 
     /// No wait from the first check to the last write, and a wipe, an unpair and the lock run on the main actor

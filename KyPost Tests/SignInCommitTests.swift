@@ -182,6 +182,18 @@ import Testing
 
     // MARK: Cut off
 
+    /// The server's limit is 30 days; the record goes a little later, and not before.
+    @Test func aPhoneWithoutAReadableEndIsNotOwedForever() async throws {
+        let graph = try await prepare(.empty)
+        online.value = false
+        let start = Date()
+        let phone = CreatedPhone(deviceId: "new", deviceSecret: "s-new", endsAt: nil)
+        try graph.makeSignInCommit().began(phone, origin: HostedMail.current.origin)
+        await graph.makeSignInCommit().gaveUp(phone, origin: HostedMail.current.origin)
+        let end = try #require(try PhoneRemovalStore(items: removals).record(for: "new")).endsAt.timeIntervalSince(start)
+        #expect(end > 31 * 86_400 && end < 33 * 86_400)
+    }
+
     /// The app dies after any single write, from the exchange to the end.
     @Test(arguments: Before.allCases)
     func aSignInCutOffAnywhereIsOldCleanOrNew(before: Before) async throws {
@@ -426,13 +438,23 @@ import Testing
         return graph
     }
 
-    private func pairByLink(_ sub: String, on graph: SingletonGraph) async {
+    /// The paired server, written another way.
+    nonisolated static let sameServer = ["HTTPS://" + host.uppercased(), "https://\(host):443", "https://\(host)/"]
+    nonisolated static let otherServers = [
+        "https://\(host):8443", "https://\(host)/other", "http://\(host)", "https://other.example",
+    ]
+    nonisolated private static let host = String(HostedMail.current.origin.dropFirst("https://".count))
+
+    private func pairByLink(
+        _ sub: String, srv: String = HostedMail.current.origin, on graph: SingletonGraph
+    ) async {
         let connections = StubPairingConnections(client: stubClient(json: #"{"ok": true, "deviceId": "d", "deviceSecret": "s"}"#))
         graph.deviceRegistrationService.makePairingConnection = { connections.make(host: $0, pin: $1) }
         _ = await graph.deviceRegistrationService.pair(
-            params: PairingParams(sub: sub, srv: HostedMail.current.origin, pt: "pt"), deviceToken: "apns"
+            params: PairingParams(sub: sub, srv: srv, pt: "pt"), deviceToken: "apns"
         )
-        #expect((try? graph.securePairingStore.loadPairing())??.sub == sub)
+        let stored = (try? graph.securePairingStore.loadPairing()) ?? nil
+        #expect(stored?.sub == sub && stored?.srv == srv)
     }
 
     @Test(arguments: [false, true])
@@ -451,6 +473,33 @@ import Testing
         // Leaving on purpose still takes it.
         _ = await graph.makeAccountExit().run(removingContacts: false)
         #expect(graph.mailSignatureStore.signature.isEmpty && graph.recipientPinStore.all().isEmpty)
+    }
+
+    @Test(arguments: sameServer)
+    func aRefusedRefreshKeepsThemHoweverTheServerIsWritten(srv: String) async throws {
+        let graph = try await lostWhileRefreshing()
+        await pairByLink("u1", srv: srv, on: graph)
+        #expect(isKept(graph))
+    }
+
+    @Test(arguments: otherServers)
+    func aRefusedRefreshLeavesNothingToTheSameNameElsewhere(srv: String) async throws {
+        let graph = try await lostWhileRefreshing()
+        await pairByLink("u1", srv: srv, on: graph)
+        #expect(graph.mailSignatureStore.signature.isEmpty && graph.recipientPinStore.all().isEmpty)
+    }
+
+    /// Pairing over a pairing that is still here.
+    @Test(arguments: sameServer + otherServers)
+    func onlyAnotherServerReplacesTheAccount(srv: String) async throws {
+        let graph = try await prepare(.signedIn, account: nil)
+        try await writeByHand(graph)
+        try await fillMail()
+        graph.pushSettingsStore.lastRegisteredAt = Date()
+        await pairByLink("u1", srv: srv, on: graph)
+        let isSame = Self.sameServer.contains(srv)
+        #expect(isKept(graph) == isSame && graph.enrollmentVault.mayHoldKey == isSame)
+        #expect(try await mail.getFolder(folder: "INBOX").isEmpty == !isSame)
     }
 
     /// The erase before the same person's pairing is cut off: the next launch keeps their things too.

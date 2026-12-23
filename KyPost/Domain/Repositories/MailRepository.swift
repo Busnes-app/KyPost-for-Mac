@@ -567,10 +567,22 @@ final class MailRepository {
 }
 
 /// The account a compose window writes for. Unlike `MailAccountBinding` it is
-/// the same after a re-pair: the message may still go out.
+/// the same after a re-pair: the message may still go out. The same server
+/// written differently is the same account, so compare this and never `srv`.
 nonisolated struct MailAccount: Codable, Hashable, Sendable {
     var sub: String
     var srv: String
+
+    static func == (one: Self, other: Self) -> Bool {
+        one.sub == other.sub && one.server == other.server
+    }
+
+    func hash(into hasher: inout Hasher) {
+        hasher.combine(sub)
+        hasher.combine(server)
+    }
+
+    private var server: String { ContactSyncRelay.canonicalBaseURL(fromSrv: srv) }
 
     init(sub: String, srv: String) {
         self.sub = sub
