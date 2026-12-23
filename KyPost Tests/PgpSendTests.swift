@@ -10,6 +10,11 @@
 
 import Foundation
 import Testing
+#if os(macOS)
+import AppKit
+#else
+import UIKit
+#endif
 @testable import KyPost
 
 // MARK: - Key custody
@@ -1390,8 +1395,6 @@ extension ComposeEncryptedSendTests {
         draft.account = pairedAccount
         let restored = try JSONDecoder().decode(ComposeDraft.self, from: JSONEncoder().encode(draft))
         #expect(restored == draft)
-        // Archived by a build that did not know the account.
-        #expect(try JSONDecoder().decode(ComposeDraft.self, from: Data("{}".utf8)).account == nil)
 
         let store = try makePairedStore(paired: false)
         try pairAccount("u2", in: store)
@@ -1400,6 +1403,88 @@ extension ComposeEncryptedSendTests {
         #expect(compose.accountLeft)
         await compose.send(fontTraits: traits)
         #expect(stub.sends.value == [])
+    }
+
+    /// The archive of a build that did not record the account. Whoever is paired
+    /// now, the reply may have been written for somebody else.
+    @Test func aRestoredWindowWithoutAnAccountIsNobodys() async throws {
+        let archived = Data(#"{"to":"a@example.com","subject":"Re: Hi","body":"> quoted","kind":"reply"}"#.utf8)
+        var draft = try JSONDecoder().decode(ComposeDraft.self, from: archived)
+        // Restored and archived again by this build, it is still unknown.
+        draft = try JSONDecoder().decode(ComposeDraft.self, from: JSONEncoder().encode(draft))
+
+        for paired in [true, false] {
+            let requests = Box<[String]>([])
+            let store = try makePairedStore(paired: paired)
+            let compose = try message(store, recording(requests), draft: draft)
+            try pairAccount("u2", in: store)
+            await compose.send(fontTraits: traits)
+            await compose.saveDraft(fontTraits: traits)
+            await compose.handOffToWebmail(fontTraits: traits)
+            #expect(requests.value == [])
+            #expect(compose.account == nil)
+            #expect(compose.accountLeft)
+            #expect(compose.accountLeftNotice?.contains("earlier version") == true)
+            #expect(compose.copyText.contains("Written for u1"))
+        }
+    }
+
+    /// Opened by this build while nothing was paired: that is known, also after
+    /// a restore, and the window takes the first account.
+    @Test func aRestoredWindowOpenedUnpairedTakesTheFirstAccount() async throws {
+        let opened = ComposeDraft(to: "a@example.com", subject: "Hi")
+        let restored = try JSONDecoder().decode(ComposeDraft.self, from: JSONEncoder().encode(opened))
+        let store = try makePairedStore(paired: false)
+        let stub = ComposeStub()
+        let compose = try message(store, stub, draft: restored)
+        #expect(!compose.accountLeft)
+        try pairAccount("u1", in: store)
+        await compose.send(fontTraits: traits)
+        #expect(stub.sends.value.count == 1)
+    }
+
+    /// A send already under way when the account goes finishes as that account.
+    /// Its result ends this window and is not a message of the next account.
+    @Test func aSendUnderWayFinishesAsItsAccount() async throws {
+        let requests = Box<[String]>([])
+        let store = try makePairedStore()
+        let compose = try message(store, recording(requests, during: { path in
+            guard path == "/api/mail/send" else { return }
+            try? pairAccount("u2", in: store)
+        }))
+        await compose.send(fontTraits: traits)
+        #expect(requests.value == ["/api/mail/send"])
+        #expect(compose.didSend)
+        #expect(compose.account == pairedAccount)
+        #expect(compose.accountLeftNotice == nil)
+    }
+
+    /// The copy goes with the compose windows, unless something else was copied
+    /// since. Locking posts nothing, so it stays then.
+    @Test func theCopiedMessageIsTakenBackOnlyWhileItIsOurs() throws {
+#if os(macOS)
+        let pasteboard = NSPasteboard(name: .init("test.\(UUID().uuidString)"))
+        defer { pasteboard.releaseGlobally() }
+        func text() -> String? { pasteboard.string(forType: .string) }
+        func copyElsewhere(_ text: String) { pasteboard.clearContents(); pasteboard.setString(text, forType: .string) }
+#else
+        let pasteboard = UIPasteboard.withUniqueName()
+        defer { UIPasteboard.remove(withName: pasteboard.name) }
+        func text() -> String? { pasteboard.string }
+        func copyElsewhere(_ text: String) { pasteboard.string = text }
+#endif
+        let center = NotificationCenter()
+        let copied = CopiedMessage(pasteboard: pasteboard, center: center)
+
+        copied.copy("message")
+        #expect(text() == "message")
+        center.post(name: .kyPostCloseComposeWindows, object: nil)
+        #expect(text() == nil)
+
+        copied.copy("message")
+        copyElsewhere("other")
+        center.post(name: .kyPostCloseComposeWindows, object: nil)
+        #expect(text() == "other")
     }
 
     /// A pairing being torn down is still readable; it is not an account to

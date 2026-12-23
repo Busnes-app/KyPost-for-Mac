@@ -81,7 +81,11 @@ Each rule below is a defect someone already found once.
 - **Bound when it opens, by `sub` and server** (`MailAccount`), not by
   `pairedAt`: pairing the same account again is not a change. A window opened
   while unpaired takes the first account paired. macOS archives it in
-  `ComposeDraft.account`, so a restored window still knows whose it is.
+  `ComposeDraft.account`, written as soon as the window has one, so a restored
+  window still knows whose it is. **An archive without it is nobody's**
+  (`accountUnknown`): a build that did not record the account wrote it, so the
+  window takes no account and sends nothing. `recordsAccount` in the archive is
+  what tells it from a window opened while nothing was paired.
 - **Every request a window makes names its account**: send, both drafts, the
   recipient key check, the encrypted sender. The pairing read that
   authenticates is the one compared (`MailRepository.makeSource(as:)`,
@@ -91,7 +95,14 @@ Each rule below is a defect someone already found once.
 - **After a change nothing is lost and nothing goes out.** The text stays, a
   notice names the account it was written for, and Copy Message copies
   recipients, subject and text. A wipe and Hostile Location Protection close
-  the windows instead.
+  the windows instead, and take that copy off the pasteboard while it is still
+  the app's own (`CopiedMessage`, by change count). Locking leaves it: the app
+  may lock as soon as the user switches away to paste. On iOS it expires after
+  ten minutes.
+- **A send already under way finishes** with the credentials of the account it
+  was written for, also if that account is removed meanwhile. Stopping it would
+  leave the user not knowing whether it went. Its answer changes that window
+  only; nothing of it is stored.
 
 ### Keys pinned on this device (`Data/Storage/RecipientPinStore.swift`)
 

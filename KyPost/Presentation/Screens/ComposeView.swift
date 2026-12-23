@@ -55,8 +55,12 @@ struct ComposeView: View {
     /// 600dp), measured against the sheet, not the window.
     nonisolated static let twoColumnMinimumWidth: CGFloat = 600
 
+    /// Told the message's account, as soon as it has one.
+    private let onAccount: (MailAccount) -> Void
+
     /// `draft` prefills reply/reply-all/forward compositions.
-    init(draft: ComposeDraft? = nil) {
+    init(draft: ComposeDraft? = nil, onAccount: @escaping (MailAccount) -> Void = { _ in }) {
+        self.onAccount = onAccount
         _viewModel = State(initialValue: ComposeViewModel(
             sendEmail: SingletonGraph.shared.sendEmailUseCase,
             contacts: SingletonGraph.shared.contactsViewModel,
@@ -188,7 +192,7 @@ struct ComposeView: View {
         // Its own modifier: inline, it pushed this body past what the
         // Xcode 26 type checker finishes in time.
         .modifier(UnthreadedSendAlert(viewModel: viewModel))
-        .modifier(AccountChangeWatch(viewModel: viewModel))
+        .modifier(AccountChangeWatch(viewModel: viewModel, onAccount: onAccount))
         // Every Send (button, ⌘↩) goes through `send`, which raises this for a
         // blank subject. Add Subject is the default, so a reflexive Return
         // goes back to editing rather than out. An alert, not a confirmation
@@ -341,7 +345,7 @@ struct ComposeView: View {
             messageLine(notice, color: theme.ink)
             HStack {
                 Spacer()
-                Button("Copy Message") { copyToPasteboard(viewModel.copyText) }
+                Button("Copy Message") { CopiedMessage.shared.copy(viewModel.copyText) }
                     .font(AppFont.ui(12, weight: .medium))
                     .disabled(isLocked)
             }
@@ -383,15 +387,6 @@ struct ComposeView: View {
             .padding(.horizontal)
             .padding(.bottom, 8)
         }
-    }
-
-    private func copyToPasteboard(_ string: String) {
-#if os(macOS)
-        NSPasteboard.general.clearContents()
-        NSPasteboard.general.setString(string, forType: .string)
-#else
-        UIPasteboard.general.string = string
-#endif
     }
 
     private var needsDiscardConfirmation: Bool {
@@ -937,15 +932,17 @@ private struct SheetDismissGuard: UIViewControllerRepresentable {
 }
 #endif
 
-/// "Send as a new conversation?" (Android's wording). Re-sending is the
-/// user's call, never automatic; Cancel is the default. An alert for the
-/// reason the blank-subject one is.
-/// Tells an open compose that the paired account may have changed.
+/// Tells an open compose that the paired account may have changed, and its
+/// window which account the message belongs to.
 private struct AccountChangeWatch: ViewModifier {
     let viewModel: ComposeViewModel
+    let onAccount: (MailAccount) -> Void
 
     func body(content: Content) -> some View {
         content
+            .onChange(of: viewModel.account, initial: true) { _, account in
+                if let account { onAccount(account) }
+            }
             .onReceive(NotificationCenter.default.publisher(for: .kyPostSessionReset)) { _ in
                 // Posted just before the pairing is cleared, on this actor.
                 Task { viewModel.refreshAccount() }
@@ -957,6 +954,9 @@ private struct AccountChangeWatch: ViewModifier {
     }
 }
 
+/// "Send as a new conversation?" (Android's wording). Re-sending is the
+/// user's call, never automatic; Cancel is the default. An alert for the
+/// reason the blank-subject one is.
 private struct UnthreadedSendAlert: ViewModifier {
     let viewModel: ComposeViewModel
 

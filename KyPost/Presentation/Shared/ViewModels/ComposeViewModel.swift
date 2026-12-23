@@ -192,7 +192,11 @@ final class ComposeViewModel {
     /// The account this window was opened under, and the only one it sends or
     /// saves as. A window opened while unpaired takes the first one paired.
     private(set) var account: MailAccount?
-    /// Another account, or none, is paired now. The text stays; nothing goes out.
+    /// Restored from a build that did not record the account. Nobody can say whose
+    /// it is, so no account is taken for it.
+    private let accountUnknown: Bool
+    /// Another account, or none, is paired now, or the message's own is unknown.
+    /// The text stays; nothing goes out.
     private(set) var accountLeft = false
 
     /// `debounceInterval` is injectable so tests don't sleep.
@@ -217,6 +221,7 @@ final class ComposeViewModel {
         self.pgp = pgp
         self.debounceInterval = debounceInterval
         self.draftID = draft?.id
+        accountUnknown = draft?.accountUnknown ?? false
         if let draft {
             to = tokens(from: draft.to)
             cc = tokens(from: draft.cc)
@@ -237,6 +242,10 @@ final class ComposeViewModel {
     /// Re-reads which account is paired. An unreadable answer changes nothing
     /// here; the send itself compares again and fails closed.
     func refreshAccount() {
+        guard !accountUnknown else {
+            accountLeft = true
+            return
+        }
         let current: MailAccount?
         do { current = try sendEmail.activeAccount() } catch { return }
         if account == nil { account = current }
@@ -250,8 +259,11 @@ final class ComposeViewModel {
     }
 
     var accountLeftNotice: String? {
-        guard accountLeft, let account, !isSent, !didSend, !didSaveDraft else { return nil }
-        let notice = "This message was written for \(account.displayName), which isn't the account on this device any more. It can't be sent or saved from here. Copy it to keep it."
+        guard accountLeft, !isSent, !didSend, !didSaveDraft else { return nil }
+        let reason = account.map {
+            "This message was written for \($0.displayName), which isn't the account on this device any more."
+        } ?? "This message was opened in an earlier version of the app, which didn't save the account it belongs to."
+        let notice = reason + " It can't be sent or saved from here. Copy it to keep it."
         return attachments.isEmpty ? notice : notice + " Attachments are not copied."
     }
 
@@ -1151,6 +1163,11 @@ struct ComposeDraft: Codable, Hashable, Identifiable, Sendable {
     /// Who it was opened under. macOS archives this value and may restore the
     /// window after another account was paired.
     var account: MailAccount?
+    /// Archived with the draft, and false when it came from an archive without it:
+    /// "no account was paired" and "this build did not say" are different answers.
+    private(set) var recordsAccount = true
+
+    var accountUnknown: Bool { account == nil && !recordsAccount }
 
     init(
         id: UUID = UUID(),
@@ -1189,6 +1206,7 @@ struct ComposeDraft: Codable, Hashable, Identifiable, Sendable {
         replyToMessageId = try container.decodeIfPresent(String.self, forKey: .replyToMessageId)
         replyToMailbox = try container.decodeIfPresent(String.self, forKey: .replyToMailbox)
         account = try container.decodeIfPresent(MailAccount.self, forKey: .account)
+        recordsAccount = try container.decodeIfPresent(Bool.self, forKey: .recordsAccount) ?? false
     }
 
     /// The body compose opens with: the signature for this kind, if any,
