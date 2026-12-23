@@ -22,7 +22,8 @@ nonisolated struct HostedMail: Equatable, Sendable {
 
     static let clientId = "kypost"
     static let callbackPath = "/auth/ios/callback"
-    var redirectURI: String { "https://\(host)\(Self.callbackPath)" }
+    var origin: String { "https://\(host)" }
+    var redirectURI: String { origin + Self.callbackPath }
 }
 
 /// One attempt's own secrets, in memory only. The owner wipes `seed` when the attempt ends.

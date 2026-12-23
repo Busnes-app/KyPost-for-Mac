@@ -1129,6 +1129,14 @@ Contract: KyIdentity-server `docs/KEYRING.md` and
   so a caller that does not save it must have it removed. The binding claim
   carries the setup token only, and works once. The sealed key is never sent.
   A reply that is cut short, incomplete or not `200` ends the attempt.
+- **Phones the server must still forget** are in `PhoneRemovalStore`: one item per
+  device with its ID, secret, server and end time, in a Keychain service of its own
+  (`WhenUnlockedThisDeviceOnly`). They are not a pairing. An erase writes them
+  before it deletes anything, and no erase deletes them. Not wired to one yet.
+- `PhoneRemoval` tells the server, only at a `HostedMail` origin. Only `200` with
+  `ok`, the server's own `401` texts or the end time end a record; any other
+  answer keeps it, with growing waits and `Retry-After`. It must not run before
+  the startup wipe check has settled: a record can name the phone still here.
 - `KyPost Tests/keyringhandoff-vectors.json` is a verbatim copy of ky-primitives
   `keyringhandoff/testdata/vectors.json` at `a38f245e4cd778c72e084b91effd54eb1de37f3e`,
   SHA-256 `8035b95b44420856d686258d7ba9c1c0100feab5ad3677aaae450305233dd41b`.

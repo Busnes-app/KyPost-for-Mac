@@ -601,7 +601,7 @@ private let crypto = GopenPGPCrypto()
 // MARK: - Vault record and sealer
 
 /// An in-memory `SecureItemStoring` that can be told to fail writes.
-nonisolated final class MemoryItemStore: SecureItemStoring, @unchecked Sendable {
+nonisolated final class MemoryItemStore: ListableItemStoring, @unchecked Sendable {
     private let lock = NSLock()
     private var items: [String: Data] = [:]
     var failWrites = false
@@ -638,6 +638,11 @@ nonisolated final class MemoryItemStore: SecureItemStoring, @unchecked Sendable 
     var keys: Set<String> {
         lock.lock(); defer { lock.unlock() }
         return Set(items.keys)
+    }
+
+    func allKeys() throws -> Set<String> {
+        if failReads { throw KeychainStorage.KeychainError(status: errSecInteractionNotAllowed) }
+        return keys
     }
 }
 

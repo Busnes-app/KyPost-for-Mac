@@ -129,7 +129,7 @@ nonisolated struct KeyringSignInClient: Sendable {
     private func send<Reply: Decodable>(
         _ method: String, _ path: String, headers: [String: String], body: Data? = nil, limit: Int
     ) async throws -> Reply {
-        guard let url = URL(string: "https://\(mail.host)\(path)") else { throw KeyringSignInError.unreachable }
+        guard let url = URL(string: mail.origin + path) else { throw KeyringSignInError.unreachable }
         var request = URLRequest(url: url, cachePolicy: .reloadIgnoringLocalCacheData, timeoutInterval: 15)
         request.httpMethod = method
         request.httpBody = body

@@ -20,10 +20,18 @@ nonisolated final class KeychainStorage: Sendable {
         var description: String { "Keychain error (OSStatus \(status))" }
     }
 
-    private let service: String
+    /// This device only, either way. `whenUnlocked` is for items no background work reads.
+    enum Accessible { case afterFirstUnlock, whenUnlocked }
 
-    init(service: String = (Bundle.main.bundleIdentifier ?? "org.kysecurity.mail") + ".secure") {
+    private let service: String
+    private let accessible: Accessible
+
+    init(
+        service: String = (Bundle.main.bundleIdentifier ?? "org.kysecurity.mail") + ".secure",
+        accessible: Accessible = .afterFirstUnlock
+    ) {
         self.service = service
+        self.accessible = accessible
     }
 
     func set(_ value: String, forKey key: String) throws {
@@ -45,7 +53,9 @@ nonisolated final class KeychainStorage: Sendable {
             return
         case errSecItemNotFound:
             query[kSecValueData] = data
-            query[kSecAttrAccessible] = kSecAttrAccessibleAfterFirstUnlockThisDeviceOnly
+            query[kSecAttrAccessible] = accessible == .whenUnlocked
+                ? kSecAttrAccessibleWhenUnlockedThisDeviceOnly
+                : kSecAttrAccessibleAfterFirstUnlockThisDeviceOnly
             let addStatus = SecItemAdd(query as CFDictionary, nil)
             guard addStatus == errSecSuccess else { throw KeychainError(status: addStatus) }
         default:
@@ -76,6 +86,24 @@ nonisolated final class KeychainStorage: Sendable {
         guard status == errSecSuccess || status == errSecItemNotFound else {
             throw KeychainError(status: status)
         }
+    }
+
+    /// The names of every item in this service. No value is read.
+    func allKeys() throws -> Set<String> {
+        let query: [CFString: Any] = [
+            kSecClass: kSecClassGenericPassword,
+            kSecAttrService: service,
+            kSecUseDataProtectionKeychain: true,
+            kSecReturnAttributes: true,
+            kSecMatchLimit: kSecMatchLimitAll,
+        ]
+        var result: AnyObject?
+        let status = SecItemCopyMatching(query as CFDictionary, &result)
+        if status == errSecItemNotFound { return [] }
+        guard status == errSecSuccess, let found = result as? [[CFString: Any]] else {
+            throw KeychainError(status: status)
+        }
+        return Set(found.compactMap { $0[kSecAttrAccount] as? String })
     }
 
     // MARK: - Private
