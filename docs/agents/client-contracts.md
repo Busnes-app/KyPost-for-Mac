@@ -550,6 +550,12 @@ Device envelopes (KyPost-Server #199/#201/#210):
   A transient failure sets a pending marker that `EnrollmentStateReporter`
   restates on the next unlocked foreground (Android: WorkManager), up to
   `maxEnrollmentReportAttempts`.
+- **Keys opened at native sign-in need a proof.** The server never delivered them, so
+  `signInKeysReport` signs `signInKeysMessage` with the ring's v6 key and sends it as
+  `proof`. The server and `SignInKeysProofTests` check the same
+  `signin-keys-proof.json`; never change the signed text on one side. Nothing calls it
+  until the iPhone sign-in lands. That change stores the proof beside the record, so a
+  restated report needs no key and no prompt.
 - **Each pending marker carries a revision** minted per delivery. The reporter
   clears or advances it only via `replacePendingReport(ifRevision:)` with the
   revision it read before sending, so a request that finishes after a

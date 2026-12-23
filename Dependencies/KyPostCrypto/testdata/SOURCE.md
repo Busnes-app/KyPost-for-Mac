@@ -6,6 +6,9 @@ These are public test secrets. The OpenPGP fixture README records the P0
 Bouncy Castle 1.87 cross-check. Do not regenerate these in the Mac repository.
 `PqcFixtures.swift` embeds the subset used by XCTest; preserve exact bytes.
 
+`signin-keys-proof.json` comes from the KyPost-Server change after #1002 (`testdata/`),
+SHA-256 `0b3c19e5880be66577335c2dd4b693f3dd7865dfcfdada0875e2e8e8c6ddb595`.
+
 SHA-256 of copied files (relative to this directory):
 
 ```text

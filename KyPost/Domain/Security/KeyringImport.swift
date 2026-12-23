@@ -36,6 +36,9 @@ nonisolated enum EnrollmentReport: Equatable, Sendable {
     /// Confirms the keyring delivery (v3 or v5) the server recorded for this
     /// device, and nothing else.
     case keyring(materialGeneration: UInt64, fingerprint: String, envelopeVersion: Int)
+    /// Confirms the keyring this iPhone opened at native sign-in, which the
+    /// server never delivered to it. `proof` is `signInKeysProof`.
+    case signInKeys(materialGeneration: UInt64, fingerprint: String, proof: String)
 }
 
 nonisolated enum VaultImportDecision: Equatable, Sendable {

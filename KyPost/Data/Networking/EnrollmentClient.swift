@@ -26,6 +26,7 @@ struct EnrollmentStateRequest: Encodable {
     var envelopeVersion: Int?
     var materialGeneration: UInt64?
     var fingerprint: String?
+    var proof: String?
 
     init(_ report: EnrollmentReport) {
         switch report {
@@ -38,6 +39,12 @@ struct EnrollmentStateRequest: Encodable {
             envelopeVersion = version
             materialGeneration = generation
             self.fingerprint = fingerprint
+        case let .signInKeys(generation, fingerprint, proof):
+            encryptionEnrolled = true
+            envelopeVersion = envelopeVersionXWing
+            materialGeneration = generation
+            self.fingerprint = fingerprint
+            self.proof = proof
         }
     }
 }

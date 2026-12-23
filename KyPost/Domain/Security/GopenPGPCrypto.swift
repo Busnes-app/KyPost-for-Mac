@@ -220,6 +220,17 @@ nonisolated struct GopenPGPCrypto: PgpDecrypting, PgpEncrypting, PgpKeyInspectin
         }
     }
 
+    /// An armored detached signature over exactly `data`.
+    func signDetached(_ data: Data, privateKey: Data) throws -> String {
+        let signingKey = try Self.signingKey(fromArmored: privateKey)
+        guard let builder = try pgp.sign() else { throw PgpCryptoError.unavailable }
+        builder.signing(signingKey)
+        builder.detached()
+        let handle = try builder.new()
+        defer { handle.clearPrivateParams() }
+        return String(decoding: try handle.sign(data, encoding: CryptoArmor), as: UTF8.self)
+    }
+
     func ownPublicKey(privateKey: Data) throws -> String {
         let key = try Self.signingKey(fromArmored: privateKey)
         var error: NSError?
