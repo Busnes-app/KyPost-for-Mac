@@ -345,7 +345,7 @@ struct ComposeView: View {
             messageLine(notice, color: theme.ink)
             HStack {
                 Spacer()
-                Button("Copy Message") { CopiedMessage.shared.copy(viewModel.copyText) }
+                Button("Copy Message") { CopiedMessage().copy(viewModel.copyText) }
                     .font(AppFont.ui(12, weight: .medium))
                     .disabled(isLocked)
             }

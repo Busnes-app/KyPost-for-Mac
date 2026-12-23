@@ -1461,8 +1461,9 @@ extension ComposeEncryptedSendTests {
         #expect(compose.accountLeftNotice == nil)
     }
 
-    /// The copy goes with the compose windows, unless something else was copied
-    /// since. Locking posts nothing, so it stays then.
+    /// A switch of the protected mode takes the copy back, unless something else
+    /// was copied since. What was copied before a restart is the app's own too:
+    /// each `CopiedMessage` here knows only the pasteboard, like a new process.
     @Test func theCopiedMessageIsTakenBackOnlyWhileItIsOurs() throws {
 #if os(macOS)
         let pasteboard = NSPasteboard(name: .init("test.\(UUID().uuidString)"))
@@ -1475,17 +1476,21 @@ extension ComposeEncryptedSendTests {
         func text() -> String? { pasteboard.string }
         func copyElsewhere(_ text: String) { pasteboard.string = text }
 #endif
-        let center = NotificationCenter()
-        let copied = CopiedMessage(pasteboard: pasteboard, center: center)
 
-        copied.copy("message")
+        CopiedMessage(pasteboard: pasteboard).copy("message")
         #expect(text() == "message")
-        center.post(name: .kyPostCloseComposeWindows, object: nil)
+        // Every app can read the marker.
+#if os(macOS)
+        #expect(pasteboard.data(forType: .init(CopiedMessage.marker)) == CopiedMessage.markerData)
+#else
+        #expect(pasteboard.data(forPasteboardType: CopiedMessage.marker) == CopiedMessage.markerData)
+#endif
+        CopiedMessage(pasteboard: pasteboard).takeBack()
         #expect(text() == nil)
 
-        copied.copy("message")
+        CopiedMessage(pasteboard: pasteboard).copy("message")
         copyElsewhere("other")
-        center.post(name: .kyPostCloseComposeWindows, object: nil)
+        CopiedMessage(pasteboard: pasteboard).takeBack()
         #expect(text() == "other")
     }
 

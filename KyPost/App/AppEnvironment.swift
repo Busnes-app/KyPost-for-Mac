@@ -204,6 +204,7 @@ final class AppEnvironment {
             // not the window, so the draft would otherwise survive — and the
             // confirmation dialog promises these are closed.
             NotificationCenter.default.post(name: .kyPostCloseComposeWindows, object: nil)
+            CopiedMessage().takeBack()
 
             store.enabled = enabled
             try rebuild { try SingletonGraph() }

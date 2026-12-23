@@ -96,7 +96,9 @@ Each rule below is a defect someone already found once.
   notice names the account it was written for, and Copy Message copies
   recipients, subject and text. A wipe and Hostile Location Protection close
   the windows instead, and take that copy off the pasteboard while it is still
-  the app's own (`CopiedMessage`, by change count). Locking leaves it: the app
+  the app's own (`CopiedMessage`: a marker type on the same pasteboard item, which
+  every other copy replaces and a restart doesn't lose; it holds no content).
+  Anything new that closes the compose windows calls `takeBack()` too. Locking leaves it: the app
   may lock as soon as the user switches away to paste. On iOS it expires after
   ten minutes.
 - **A send already under way finishes** with the credentials of the account it

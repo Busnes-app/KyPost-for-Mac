@@ -6,9 +6,10 @@
 //
 //  Turning on Hostile Location Protection promises that nothing of the mail
 //  stays, so the copy goes with the compose windows, and with a wipe — but only
-//  while it is still ours: the change count moves with every other copy. The app
-//  lock leaves it alone. The person copied it to paste it elsewhere, and the app
-//  may lock as soon as they switch away.
+//  while it is still ours. A marker on the copy itself tells: every other copy
+//  replaces it, and it is there after a restart too. The app lock leaves the
+//  copy alone. The person copied it to paste it elsewhere, and the app may lock
+//  as soon as they switch away.
 //
 
 import Foundation
@@ -20,9 +21,7 @@ import UIKit
 #endif
 
 @MainActor
-final class CopiedMessage {
-    static let shared = CopiedMessage()
-
+struct CopiedMessage {
 #if os(macOS)
     typealias Pasteboard = NSPasteboard
 #else
@@ -31,38 +30,33 @@ final class CopiedMessage {
     private static let lifetime: TimeInterval = 10 * 60
 #endif
 
-    private let pasteboard: Pasteboard
-    /// ponytail: in memory, so a copy made before the app was restarted stays.
-    /// Upgrade path: keep the count in UserDefaults with the boot time.
-    private var changeCount: Int?
-    private var observation: NotificationObservation?
+    /// Every app can read it, so it says nothing but "copied by this app".
+    static let marker = (Bundle.main.bundleIdentifier ?? "KyPost") + ".copied-message"
+    static let markerData = Data([1])
 
-    init(pasteboard: Pasteboard = .general, center: NotificationCenter = .default) {
-        self.pasteboard = pasteboard
-        observation = NotificationObservation(center: center, name: .kyPostCloseComposeWindows) { [weak self] in
-            self?.takeBack()
-        }
-    }
+    var pasteboard: Pasteboard = .general
 
     func copy(_ text: String) {
 #if os(macOS)
+        let item = NSPasteboardItem()
+        item.setString(text, forType: .string)
+        item.setData(Self.markerData, forType: .init(Self.marker))
         pasteboard.clearContents()
-        pasteboard.setString(text, forType: .string)
+        pasteboard.writeObjects([item])
 #else
         pasteboard.setItems(
-            [[UTType.utf8PlainText.identifier: text]],
+            [[UTType.utf8PlainText.identifier: text, Self.marker: Self.markerData]],
             options: [.expirationDate: Date(timeIntervalSinceNow: Self.lifetime)]
         )
 #endif
-        changeCount = pasteboard.changeCount
     }
 
-    private func takeBack() {
-        guard changeCount == pasteboard.changeCount else { return }
-        changeCount = nil
+    func takeBack() {
 #if os(macOS)
+        guard pasteboard.availableType(from: [.init(Self.marker)]) != nil else { return }
         pasteboard.clearContents()
 #else
+        guard pasteboard.contains(pasteboardTypes: [Self.marker]) else { return }
         pasteboard.items = []
 #endif
     }
