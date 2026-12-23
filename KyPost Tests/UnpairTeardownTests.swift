@@ -258,7 +258,17 @@ import Testing
 
         #expect(redrawn)
         #expect(viewModel.pairingDisplay?.serverHost == "relay.example.com")
+        #expect(viewModel.pairingDisplay?.signedIn == false)
         #expect(viewModel.isPaired)
+
+        try graph.securePairingStore.savePairing(Pairing(
+            sub: "u1", deviceSecret: "", srv: server, registrationUrl: nil, pairingToken: "pt", lastDeviceId: "d2",
+            pairedAt: Date(), signIn: PairedSignIn(
+                account: SignInAccount(issuer: "i", orgId: "o", userId: "u", clientId: "kypost"), deviceId: "d2",
+                endsAt: Date(timeIntervalSinceNow: 3600)
+            )
+        ), pinnedSpkiHash: nil)
+        #expect(viewModel.pairingDisplay?.signedIn == true)
     }
 
     /// Pairing account B over A, with no unpair in between, runs the same

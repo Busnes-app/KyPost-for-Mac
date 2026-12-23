@@ -119,6 +119,9 @@ final class KeyringSignInCoordinator {
 
     func clearStatus() { status = nil }
 
+    /// What a screen may offer. Only a staging build, until hosted Mail has passed its tests there.
+    var isOffered: Bool { mail == .staging }
+
     /// Everything this holds goes, whatever state it is in.
     func reset() {
         stop(epoch, nil)
@@ -294,5 +297,15 @@ final class KeyringSignInCoordinator {
 
     private static func offMain<T: Sendable>(_ work: @escaping @Sendable () throws -> T) async throws -> T {
         try await Task.detached(priority: .userInitiated, operation: work).value
+    }
+}
+
+extension NoMailKey {
+    /// Why a signed-in device has no key now. The last sign-in's own answer is only in memory, and what the
+    /// device's settings forbid comes before it.
+    static func now(after outcome: KeyringSignInCoordinator.Outcome?, isHostileLocation: Bool, hasPasscode: Bool) -> NoMailKey {
+        if isHostileLocation { return .hostileLocationProtection }
+        if !hasPasscode { return .noPasscode }
+        return outcome == .signedInWithoutKey(.setupUnfinished) ? .setupUnfinished : .notGiven
     }
 }

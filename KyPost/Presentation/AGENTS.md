@@ -104,6 +104,11 @@ Domain.
   offers only "Paste Pairing Link…" (the native `PushPairingView`, for the
   link the web page shows when the browser could not open it). There is no
   desktop pairing screen.
+- **A signed-in device is not told to pair or enroll** (iOS, `\.deviceIsSignedIn`,
+  `PairingDisplay.signedIn`). Settings → Connection and Security offer "Sign In Again"
+  (`KrotriSignInRows`), and `MissingMailKeyRows` says why encrypted mail is locked
+  (`NoMailKey.now`: what this device's settings forbid first, then the last sign-in's
+  answer). Progress and errors live in the app-scope coordinator, never in a screen.
 - **A pending pairing shows its approval code until the web answers**
   (`PushPairingView.awaitingApprovalContent`): the six digits large, the
   server it waits on, "Approve this device on the Krotri Mail web page that

@@ -121,7 +121,7 @@ private func model(
     @Test func anUnenrolledDeviceIsPointedSomewhereUseful() async {
         let subject = model(opener: .notEnrolled)
         await subject.decrypt()
-        #expect(subject.statusMessage?.contains("Enroll") == true)
+        #expect(subject.statusMessage?.contains("Set it up in Settings") == true)
         #expect(!subject.showsRetryButton)
     }
 

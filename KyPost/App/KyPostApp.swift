@@ -29,6 +29,8 @@ struct KyPostApp: App {
     // clears itself on `.kyPostSessionReset` (wipe, failed-unlock reset,
     // unpair).
     @State private var signOn = KyIdentitySignOnCoordinator()
+    // The same, for a Krotri Account sign-in.
+    @State private var keyringSignIn = KeyringSignInCoordinator.live()
     @Environment(\.scenePhase) private var scenePhase
 #endif
 
@@ -129,6 +131,10 @@ struct KyPostApp: App {
                 .environment(router)
 #if os(iOS)
                 .environment(signOn)
+                .environment(keyringSignIn)
+                .environment(\.deviceIsSignedIn, graph.securePairingStore.signedInPhone != nil)
+                // Reading it here draws this again when an attempt ends, and with it whether a key is here.
+                .onChange(of: keyringSignIn.isWorking) {}
 #endif
                 .themed(themeManager)
                 // Read here rather than in a row's body: it reads the Keychain,
@@ -167,7 +173,10 @@ struct KyPostApp: App {
                 // on the lock screen, so this is what picks the response up
                 // once the user unlocks.
                 .onChange(of: KyIdentitySignOnCoordinator.appIsGated()) { _, gated in
-                    if !gated { signOn.checkForResponse() }
+                    if !gated {
+                        signOn.checkForResponse()
+                        keyringSignIn.gateChanged()
+                    }
                 }
 #endif
                 .task {

@@ -17,6 +17,10 @@ extension EnvironmentValues {
     /// webmail they could have used anyway.
     @Entry var deviceIsEnrolled: Bool = false
 
+    /// Whether a Krotri Account sign-in made this pairing. Its key comes by
+    /// signing in again, not by enrolling.
+    @Entry var deviceIsSignedIn: Bool = false
+
     /// "Now" for row dates. Set by `relabelsAtMidnight()` so yesterday's
     /// times turn into dates when the day changes, without a refresh.
     @Entry var inboxToday: Date = .now

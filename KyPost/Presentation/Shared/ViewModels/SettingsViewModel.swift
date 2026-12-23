@@ -24,6 +24,8 @@ nonisolated struct PairingDisplay: Equatable, Sendable {
     /// The account address, when known. A stored pairing carries only an
     /// opaque `sub`, so this is nil outside the screenshot build.
     let account: String?
+    /// A Krotri Account sign-in made it, not a QR code or link.
+    var signedIn = false
 }
 
 @Observable
@@ -198,7 +200,8 @@ final class SettingsViewModel {
         return PairingDisplay(
             serverHost: URL(string: pairing.srv)?.host() ?? pairing.srv,
             deviceId: pairing.lastDeviceId,
-            account: nil
+            account: nil,
+            signedIn: pairing.signIn != nil
         )
     }
 
@@ -323,7 +326,8 @@ final class SettingsViewModel {
                 + "\(pairedServerHost ?? "the server") — delivery mode \(deliveryMode)."
         case .unauthorized:
             statusMessage = "The server no longer accepts this device's pairing — "
-                + "re-pair from the web app to fix notifications."
+                + (pairingDisplay?.signedIn == true
+                    ? "sign in again to fix notifications." : "re-pair from the web app to fix notifications.")
         case .backendMisconfigured:
             statusMessage = "The server isn't configured for pairing — "
                 + "notifications can't be fixed from this device."

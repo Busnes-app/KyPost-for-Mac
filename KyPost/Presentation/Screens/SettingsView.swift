@@ -35,6 +35,9 @@ struct SettingsView: View {
         pairingDisplayOverride: SingletonGraph.shared.pairingDisplayOverride,
         contactSyncRepository: SingletonGraph.shared.contactSyncRepository
     )
+#if os(iOS)
+    @Environment(KeyringSignInCoordinator.self) private var keyringSignIn
+#endif
     @State private var showPairingSheet = false
     @State private var showUnpairConfirmation = false
 
@@ -61,8 +64,16 @@ struct SettingsView: View {
                         Task { await viewModel.testConnection() }
                     }
                     .buttonStyle(SecondaryButtonStyle())
-                    Button("Re-pair Device") { showPairingSheet = true }
-                        .buttonStyle(SecondaryButtonStyle())
+#if os(iOS)
+                    if pairing.signedIn {
+                        MissingMailKeyRows()
+                        KrotriSignInRows(signedIn: true)
+                    } else {
+                        repairButton
+                    }
+#else
+                    repairButton
+#endif
                     Button("Remove Pairing") {
                         Task {
                             await viewModel.prepareUnpair()
@@ -75,11 +86,21 @@ struct SettingsView: View {
                         StatusBadgeView(label: "Not paired", isActive: false)
                         Spacer()
                     }
-                    Text("Pair this device with your \(Brand.name) account to load mail.")
+                    Text(connectHint)
                         .font(AppFont.ui(13))
                         .foregroundStyle(theme.secondaryInk)
-                    Button("Pair Device") { showPairingSheet = true }
-                        .buttonStyle(PrimaryButtonStyle())
+#if os(iOS)
+                    if keyringSignIn.isOffered {
+                        KrotriSignInRows(signedIn: false)
+                        Button("Pair Device") { showPairingSheet = true }
+                            .buttonStyle(SecondaryButtonStyle())
+                            .disabled(keyringSignIn.isWorking)
+                    } else {
+                        pairButton
+                    }
+#else
+                    pairButton
+#endif
                 }
             }
             .listRowBackground(theme.panel)
@@ -221,8 +242,29 @@ struct SettingsView: View {
             }
             Button("Cancel", role: .cancel) {}
         } message: {
-            Text("This removes the device from your account's paired devices on the server and clears its local pairing. You'll need to scan a new QR code or pass a new link to pair again.\n\n\(UnpairContactsNote.text(unsynced: viewModel.unsyncedContactChanges))")
+            Text("This removes the device from your account's paired devices on the server and clears its local pairing. \(viewModel.pairingDisplay?.signedIn == true ? "You'll need to sign in" : "You'll need to scan a new QR code or pass a new link to pair") again.\n\n\(UnpairContactsNote.text(unsynced: viewModel.unsyncedContactChanges))")
         }
+    }
+}
+
+private extension SettingsView {
+    var connectHint: String {
+#if os(iOS)
+        if keyringSignIn.isOffered {
+            return "Sign in to load mail, or pair this device if you have your own server."
+        }
+#endif
+        return "Pair this device with your \(Brand.name) account to load mail."
+    }
+
+    var pairButton: some View {
+        Button("Pair Device") { showPairingSheet = true }
+            .buttonStyle(PrimaryButtonStyle())
+    }
+
+    var repairButton: some View {
+        Button("Re-pair Device") { showPairingSheet = true }
+            .buttonStyle(SecondaryButtonStyle())
     }
 }
 

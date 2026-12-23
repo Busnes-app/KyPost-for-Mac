@@ -143,7 +143,7 @@ final class EncryptedReadViewModel {
         case .cancelled:
             nil
         case .notEnrolled:
-            "This device isn't set up to read encrypted mail. Enroll it in Settings."
+            "This device isn't set up to read encrypted mail. Set it up in Settings."
         case .noSecureLockScreen:
             "This device has no passcode or biometric lock, so it can't hold your key."
         case .tooLarge:

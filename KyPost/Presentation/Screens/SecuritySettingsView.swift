@@ -38,6 +38,36 @@ struct SecuritySettingsContent: View {
         var id: String { rawValue }
     }
 
+#if os(iOS)
+    @Environment(\.deviceIsEnrolled) private var deviceIsEnrolled
+    @Environment(\.deviceIsSignedIn) private var deviceIsSignedIn
+#endif
+
+    private var enrollmentSection: some View {
+        Section {
+            Button("Set Up Encrypted Mail on This Device…") { enrollmentShown = true }
+                .sheet(isPresented: $enrollmentShown) {
+                    DeviceEnrollmentView(
+                        viewModel: DeviceEnrollmentViewModel { onState in
+                            SingletonGraph.shared.makeEnrollmentCeremony(onState: onState)
+                        }
+                    )
+                    .environment(\.theme, theme)
+                }
+                .disabled(SingletonGraph.shared.hostileLocationProtectionStore.enabled)
+        } header: {
+            Text("Encrypted mail")
+        } footer: {
+            // States the trade rather than burying it. Enrolling is the one
+            // action here that moves the account's private key onto this
+            // device, and the user is choosing that, not just enabling a
+            // convenience.
+            Text(SingletonGraph.shared.hostileLocationProtectionStore.enabled
+                ? "Unavailable while Hostile Location Protection is on — that's the mode where this device holds nothing. Turning protection on also erases a key already set up here."
+                : "Lets this device read and send mail encrypted to a key only your browser holds, instead of handing off to webmail. Your PGP private key is stored on this device, protected by your lock screen. Turning on Hostile Location Protection erases it.")
+        }
+    }
+
     var body: some View {
         Section {
             Toggle("Require Unlock to Open", isOn: lockEnabledBinding)
@@ -109,28 +139,23 @@ struct SecuritySettingsContent: View {
             Text("Removes mail, contacts, contact photos, attachments, and saved drafts cached on this device, and closes open compose windows. This is a normal delete, not a forensic wipe — previously cached data may still be recoverable from the disk. Your mail stays on the server. Cards already exported to Apple Contacts are not removed — use \"Remove Exported Contacts\" for those.")
         }
 
-        Section {
-            Button("Set Up Encrypted Mail on This Device…") { enrollmentShown = true }
-                .sheet(isPresented: $enrollmentShown) {
-                    DeviceEnrollmentView(
-                        viewModel: DeviceEnrollmentViewModel { onState in
-                            SingletonGraph.shared.makeEnrollmentCeremony(onState: onState)
-                        }
-                    )
-                    .environment(\.theme, theme)
+#if os(iOS)
+        // A signed-in device gets its key by signing in. The vault refuses to enroll over that key.
+        if deviceIsSignedIn {
+            Section("Encrypted mail") {
+                if deviceIsEnrolled {
+                    Text("This device holds your key, protected by your lock screen. Turning on Hostile Location Protection erases it.")
+                } else {
+                    MissingMailKeyRows()
                 }
-                .disabled(SingletonGraph.shared.hostileLocationProtectionStore.enabled)
-        } header: {
-            Text("Encrypted mail")
-        } footer: {
-            // States the trade rather than burying it. Enrolling is the one
-            // action here that moves the account's private key onto this
-            // device, and the user is choosing that, not just enabling a
-            // convenience.
-            Text(SingletonGraph.shared.hostileLocationProtectionStore.enabled
-                ? "Unavailable while Hostile Location Protection is on — that's the mode where this device holds nothing. Turning protection on also erases a key already set up here."
-                : "Lets this device read and send mail encrypted to a key only your browser holds, instead of handing off to webmail. Your PGP private key is stored on this device, protected by your lock screen. Turning on Hostile Location Protection erases it.")
+                KrotriSignInRows(signedIn: true)
+            }
+        } else {
+            enrollmentSection
         }
+#else
+        enrollmentSection
+#endif
 
         Section {
             Toggle("Require unlock for notifications & MFA", isOn: credentialGateBinding)

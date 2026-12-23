@@ -17,6 +17,7 @@ import os
 struct EmailDetailView: View {
     @Environment(\.theme) private var theme
     @Environment(\.deviceIsEnrolled) private var deviceIsEnrolled
+    @Environment(\.deviceIsSignedIn) private var deviceIsSignedIn
     @Environment(\.self) private var environment
     @Environment(\.dismiss) private var dismiss
 #if os(macOS)
@@ -1056,6 +1057,8 @@ struct EmailDetailView: View {
             // is worse than saying nothing.
             if deviceIsEnrolled {
                 "This message is end-to-end encrypted. This device holds your key, so it can be decrypted here."
+            } else if deviceIsSignedIn {
+                "This message is end-to-end encrypted, and this device does not have your key. Settings says how to get it."
             } else {
                 "This message is end-to-end encrypted. Enroll this device in Settings to decrypt it here."
             }

@@ -415,6 +415,8 @@ import Testing
         try await signInFirst()
         server.before[.keys] = { vaultItems.failWritesOf = ["enrollment.vaultRecord"] }
         await signIn()
+        // Leaving the account ends the attempt; the words come once the server was told.
+        for _ in 0..<500 where coordinator.status == nil { try await Task.sleep(for: .milliseconds(2)) }
         #expect(coordinator.status == KeyringSignInCoordinator.couldNotSave && phone == nil)
         #expect(!graph.enrollmentVault.mayHoldKey && server.gone == ["old": "s-old", "new": "s-new"])
     }
@@ -595,3 +597,61 @@ import Testing
         #expect(closed.value == 1 && coordinator.status == nil)
     }
 }
+
+@MainActor
+struct KrotriSignInScreenTests {
+    @Test func onlyAStagingBuildOffersIt() {
+        let coordinator = KeyringSignInCoordinator()
+        coordinator.mail = .production
+        #expect(!coordinator.isOffered)
+        coordinator.mail = .staging
+        #expect(coordinator.isOffered)
+    }
+
+    /// What the device's settings forbid comes before what the last sign-in said.
+    @Test func whyThereIsNoKey() {
+        let unfinished = KeyringSignInCoordinator.Outcome.signedInWithoutKey(.setupUnfinished)
+        #expect(NoMailKey.now(after: unfinished, isHostileLocation: true, hasPasscode: false) == .hostileLocationProtection)
+        #expect(NoMailKey.now(after: unfinished, isHostileLocation: false, hasPasscode: false) == .noPasscode)
+        #expect(NoMailKey.now(after: unfinished, isHostileLocation: false, hasPasscode: true) == .setupUnfinished)
+        // Protection was on then and is off now, or the app started again since.
+        for outcome in [.signedInWithoutKey(.hostileLocationProtection), .signedInWithoutKey(.noPasscode), .signedIn, nil]
+            as [KeyringSignInCoordinator.Outcome?] {
+            #expect(NoMailKey.now(after: outcome, isHostileLocation: false, hasPasscode: true) == .notGiven)
+        }
+    }
+}
+
+#if os(iOS)
+import UIKit
+
+@MainActor
+struct KeyringSignInSheetTests {
+    private var windows: [UIWindow] {
+        UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.flatMap(\.windows).filter { !$0.isHidden }
+    }
+
+    /// The sheet has a window of its own, so the app's can still show the lock screen, and closing it ends the wait.
+    @Test func theSheetLeavesTheAppsWindowFree() async throws {
+        let before = windows
+        let sheet = KeyringSignInSheet()
+        let answer = Task { try await sheet.open(URL(string: "https://mail.staging.krotri.app/")!, mail: .staging) }
+        for _ in 0..<50 where windows.count == before.count { try await Task.sleep(for: .milliseconds(10)) }
+        #expect(windows.count == before.count + 1)
+        #expect(before.allSatisfy { $0.rootViewController?.presentedViewController == nil })
+        sheet.close()
+        #expect(try await answer.value == nil)
+        #expect(windows.count == before.count)
+    }
+
+    @Test func aNewSheetEndsTheOldOne() async throws {
+        let sheet = KeyringSignInSheet()
+        let first = Task { try await sheet.open(URL(string: "https://mail.staging.krotri.app/")!, mail: .staging) }
+        await Task.yield()
+        let second = Task { try await sheet.open(URL(string: "https://mail.staging.krotri.app/")!, mail: .staging) }
+        #expect(try await first.value == nil)
+        sheet.close()
+        #expect(try await second.value == nil)
+    }
+}
+#endif

@@ -62,7 +62,16 @@
 	</array>
 	<key>keychain-access-groups</key>
 	<array>
-		<string>$(AppIdentifierPrefix)org.kysecurity.mail</string>
+		<!-- KY_STAGE is empty, or ".staging" for a staging build. That one has
+		     a group of its own: with the shared one it would use and erase
+		     the released app's keys on the same phone. -->
+		<string>$(AppIdentifierPrefix)org.kysecurity.mail$(KY_STAGE)</string>
+	</array>
+	<!-- "Sign in with Krotri": iOS hands the page's https callback only to an
+	     app this host names (its apple-app-site-association). -->
+	<key>com.apple.developer.associated-domains</key>
+	<array>
+		<string>webcredentials:mail$(KY_STAGE).krotri.app</string>
 	</array>
 </dict>
 </plist>

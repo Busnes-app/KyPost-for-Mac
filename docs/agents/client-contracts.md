@@ -1110,7 +1110,17 @@ Port of KyPost Android's `signon/`; status mapping and texts mirror it.
 
 Contract: KyIdentity-server `docs/KEYRING.md` and
 `docs/superpowers/specs/2026-12-22-ios-keyring-signin-design.md` (sections 2 and
-4). No screen uses it yet.
+4). iOS only; macOS keeps pairing. `KeyringSignInCoordinator.isOffered` shows it in a
+staging build alone until hosted Mail has passed its end-to-end tests there.
+
+- **A staging build is `KY_STAGE=.staging`**, one build setting on the app target, empty
+  otherwise. It changes the bundle ID, the Home Screen label, the `webcredentials` host and
+  the Keychain group, and `HostedMail.current` follows the bundle ID. The group must differ:
+  the Secure Enclave key tag is the same in both apps, so in a shared group one app would
+  use and erase the other's key.
+- **The sheet has a window of its own** (`KyPost/App/KeyringSignInSheet.swift`). It stays
+  open while the person leaves to approve, and a sheet over the app's window would stop
+  the lock screen from showing there.
 
 - `HostedMail` is compiled in: origin, issuer and the `https` callback. No server
   answer changes it, and no custom scheme is ever registered for this callback.

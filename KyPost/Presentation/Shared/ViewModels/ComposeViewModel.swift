@@ -945,7 +945,7 @@ final class ComposeViewModel {
         case .cancelled:
             errorMessage = nil
         case .notEnrolled:
-            errorMessage = "This device is no longer set up to encrypt. Enroll it again in Settings."
+            errorMessage = "This device is no longer set up to encrypt. Set it up again in Settings."
         case .noSecureLockScreen:
             errorMessage = "This device has no passcode or biometric lock, so it can't hold your key."
         case .unsealFailed(let message):
@@ -1106,7 +1106,7 @@ final class ComposeViewModel {
         case .cancelled:
             errorMessage = nil
         case .notEnrolled:
-            errorMessage = "This device is no longer set up to encrypt. Enroll it again in Settings."
+            errorMessage = "This device is no longer set up to encrypt. Set it up again in Settings."
         case .noSecureLockScreen:
             errorMessage = "This device has no passcode or biometric lock, so it can't hold your key."
         case .noAccountAddress:

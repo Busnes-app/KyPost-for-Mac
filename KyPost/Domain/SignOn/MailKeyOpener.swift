@@ -17,6 +17,19 @@ nonisolated enum NoMailKey: Equatable, Sendable {
     case hostileLocationProtection
     /// Without a passcode nothing would protect it.
     case noPasscode
+
+    var message: String {
+        switch self {
+        case .notGiven:
+            "Encrypted mail is locked because this device does not have your key. Sign in again to get it."
+        case .setupUnfinished:
+            "Finish setting up \(Brand.name) in your browser, then sign in again here."
+        case .hostileLocationProtection:
+            "Encrypted mail is locked. Hostile Location Protection is on, so this device keeps no key."
+        case .noPasscode:
+            "Encrypted mail is locked because this device has no passcode. Set one in the Settings app, then sign in again."
+        }
+    }
 }
 
 nonisolated struct MailKeyOpener: Sendable {
