@@ -258,6 +258,29 @@ final class NativeRegistrationClient: Sendable {
         }
     }
 
+    /// The push token of a phone that signed in with a Krotri Account. It has no pairing token; its own credential
+    /// replaces the token, and nothing else changes (`POST /api/notifications/native/refresh`).
+    func refresh(deviceToken: String, pairing: Pairing) async -> RegistrationOutcome {
+        struct Request: Encodable { var deviceToken: String; var transport = "apns" }
+        struct Reply: Decodable { var ok: Bool }
+        guard let endpoint = URL(string: pairing.srv)?.appending(path: "api/notifications/native/refresh") else {
+            return .failure("Invalid server URL")
+        }
+        do {
+            let reply = try await httpClient.post(
+                Reply.self, url: endpoint, headers: RelayAuth(pairing: pairing).headerFields,
+                jsonBody: Request(deviceToken: deviceToken)
+            )
+            return .success(RegistrationResponse(ok: reply.ok, deviceId: pairing.lastDeviceId))
+        } catch NetworkError.unauthorized {
+            return .unauthorized
+        } catch let error as NetworkError {
+            return .failure(MailOutcome.message(for: error))
+        } catch {
+            return .failure(error.localizedDescription)
+        }
+    }
+
     static func conflictMessage(_ body: String) -> String {
         let text = body.lowercased()
         if text.contains("pairing token already used") {

@@ -542,6 +542,49 @@ private func makePairing(lastDeviceId: String? = "dev-1", deviceSecret: String =
         #expect(try env.pairingStore.loadPairing()?.lastDeviceId == "dev-8")
     }
 
+    /// A phone that signed in sends its new token with its own credential, and stores nothing back.
+    @Test func aSignedInPhoneRefreshesItsToken() async throws {
+        let bodies = Box<[Data]>([])
+        let client = stubClient(json: #"{"ok": true, "deviceId": "other", "deviceSecret": "other"}"#) { request in
+            #expect(request.url?.absoluteString == "\(server)/api/notifications/native/refresh")
+            #expect(request.value(forHTTPHeaderField: "X-Kypost-Device-Id") == "phone-1")
+            #expect(request.value(forHTTPHeaderField: "X-Kypost-Device-Secret") == "s-1")
+            bodies.mutate { $0.append(request.httpBody ?? Data()) }
+        }
+        let env = try makeEnvironment(client: client)
+        #expect(env.settings.lastRegisteredAt == nil)
+        let pairing = Pairing(
+            sub: "u1", deviceSecret: "s-1", srv: server, registrationUrl: nil, pairingToken: "native-oidc", lastDeviceId: "phone-1",
+            pairedAt: Date(timeIntervalSince1970: 1_800_000_000), signIn: PairedSignIn(
+                account: SignInAccount(issuer: "i", orgId: "o", userId: "u", clientId: "kypost"), deviceId: "phone-1", endsAt: .distantFuture
+            )
+        )
+        try env.pairingStore.savePairing(pairing)
+        guard case .success? = await env.service.reregisterIfPaired(deviceToken: "t2") else {
+            Issue.record("not refreshed")
+            return
+        }
+        #expect(try env.pairingStore.loadPairing() == pairing)
+        #expect(bodies.value.count == 1)
+        #expect(try JSONDecoder().decode([String: String].self, from: bodies.value[0]) == ["deviceToken": "t2", "transport": "apns"])
+    }
+
+    @Test func aSavedSignInSetsUpNotifications() throws {
+        let env = try makeEnvironment(client: stubClient(), paired: true)
+        let posted = Box(0)
+        let observation = NotificationObservation(center: .default, name: .kyPostPaired) { posted.mutate { $0 += 1 } }
+        defer { withExtendedLifetime(observation) {} }
+        env.service.signInSaved()
+        #expect(env.settings.pullEndpoint == "\(server)/api/notifications/native/pull")
+        #expect(env.settings.deliveryMode == .push && env.settings.lastRegisteredAt != nil && posted.value == 1)
+        // Again: the account's mode and the quiet clock stay.
+        let first = Date(timeIntervalSince1970: 1_700_000_000)
+        env.settings.lastRegisteredAt = first
+        env.settings.deliveryMode = .pull
+        env.service.signInSaved()
+        #expect(env.settings.lastRegisteredAt == first && env.settings.deliveryMode == .pull)
+    }
+
     /// Routine re-registration does not restart the heartbeat's quiet clock:
     /// hourly foregrounds with no push must not postpone the heartbeat past
     /// three hours from the original registration.

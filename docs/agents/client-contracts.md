@@ -1156,6 +1156,9 @@ Contract: KyIdentity-server `docs/KEYRING.md` and
   Cancel and the 18-minute limit raise; late work of an older number saves nothing.
   Check it and the gate (`AppEnvironment.isGated`) after every wait. Between the
   exchange's answer and `began` there is no wait and no check.
+- **A signed-in phone keeps its push token current through `POST /api/notifications/native/refresh`**
+  with its own credentials (`DeviceRegistrationService.reregisterIfPaired`), never through
+  `native/register`: it has no pairing token. The reply changes nothing in the pairing.
 - **A key that came and does not open is a failed sign-in,** never one without a key.
   A code without a key keeps the stored key only when its sealed account matches the
   binding, it opens the server's current keyring and the fingerprint matches; it is

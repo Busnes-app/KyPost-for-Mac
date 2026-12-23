@@ -272,6 +272,12 @@ final class DeviceRegistrationService {
         // Not a retired pairing: re-registering the account being left would
         // store it again over the teardown.
         guard let pairing = try? securePairingStore.loadActivePairing() else { return nil }
+        if let signIn = pairing.signIn {
+            // Its pairing token is a placeholder, and the server keeps its secret: nothing is stored again.
+            return await deduplicated(key: "refresh|\(signIn.deviceId)|\(deviceToken)") {
+                await self.client.refresh(deviceToken: deviceToken, pairing: pairing)
+            }
+        }
         let params = PairingParams(pairing: pairing)
         let attempt = Attempt(session: session, pairing: nil)
         return await deduplicated(key: "reregister|\(params.pt)|\(deviceToken)") {
@@ -289,6 +295,16 @@ final class DeviceRegistrationService {
                 outcome, params: params, deviceId: pairing.lastDeviceId, pin: nil, attempt: attempt
             )
         }
+    }
+
+    /// What a pairing by link stores when it registers, for a sign-in `SignInCommit` just saved.
+    func signInSaved() {
+        guard let account = try? securePairingStore.loadAccount() else { return }
+        // Signing in again keeps the heartbeat's quiet clock, like any refresh.
+        if pushSettingsStore.lastRegisteredAt == nil { pushSettingsStore.lastRegisteredAt = Date() }
+        if pushSettingsStore.deliveryMode == nil { pushSettingsStore.deliveryMode = .push }
+        pushSettingsStore.pullEndpoint = RegistrationResponse(ok: true).resolvedPullEndpoint(srv: account.srv)?.absoluteString
+        NotificationCenter.default.post(name: .kyPostPaired, object: nil)
     }
 
     private func deduplicated(
