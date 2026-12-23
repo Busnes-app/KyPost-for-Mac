@@ -1456,6 +1456,8 @@ extension ComposeEncryptedSendTests {
         #expect(requests.value == ["/api/mail/send"])
         #expect(compose.didSend)
         #expect(compose.account == pairedAccount)
+        compose.refreshAccount() // as the window does when the pairing changes
+        #expect(compose.accountLeft)
         #expect(compose.accountLeftNotice == nil)
     }
 
