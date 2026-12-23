@@ -24,6 +24,8 @@ final class CredentialGateService {
     private let securePairingStore: SecurePairingStore
     private let gatedStore: any GatedCredentialStoring
     private let lockManager: AppLockManager
+    /// Whether the server must still be told about this phone and only the gated item can: an erase leaves it.
+    private let isNeededToRemove: (String) -> Bool
 
     /// Observable mirror of AppLockStore.credentialGateEnabled.
     private(set) var isEnabled: Bool
@@ -32,12 +34,14 @@ final class CredentialGateService {
         appLockStore: AppLockStore,
         securePairingStore: SecurePairingStore,
         gatedStore: any GatedCredentialStoring,
-        lockManager: AppLockManager
+        lockManager: AppLockManager,
+        isNeededToRemove: @escaping (String) -> Bool = { _ in false }
     ) {
         self.appLockStore = appLockStore
         self.securePairingStore = securePairingStore
         self.gatedStore = gatedStore
         self.lockManager = lockManager
+        self.isNeededToRemove = isNeededToRemove
         isEnabled = appLockStore.credentialGateEnabled
     }
 
@@ -83,7 +87,7 @@ final class CredentialGateService {
               !pairing.deviceSecret.isEmpty
         else { return false }
         do {
-            try gatedStore.store(pairing.deviceSecret)
+            try gatedStore.store(pairing.deviceSecret, phone: pairing.signIn?.deviceId)
             try securePairingStore.setDeviceSecret("")
             try appLockStore.setCredentialGateEnabled(true)
         } catch {
@@ -97,7 +101,7 @@ final class CredentialGateService {
             // re-pairing the only way back.
             do {
                 try securePairingStore.setDeviceSecret(pairing.deviceSecret)
-                try? gatedStore.remove()
+                try? gatedStore.remove(phone: pairing.signIn?.deviceId)
             } catch {
                 Log.app.error(
                     "Rollback could not restore the plain device secret; keeping the gated copy as the only surviving one: \(error.localizedDescription)"
@@ -116,7 +120,7 @@ final class CredentialGateService {
     @discardableResult
     func disable() -> Bool {
         guard isEnabled else { return true }
-        let secret = lockManager.cachedGatedSecret ?? ((try? gatedStore.load()) ?? nil)
+        let secret = lockManager.cachedGatedSecret ?? ((try? gatedStore.load(phone: securePairingStore.signedInPhone)) ?? nil)
         guard let secret else { return false }
         do {
             try securePairingStore.setDeviceSecret(secret)
@@ -132,7 +136,7 @@ final class CredentialGateService {
         // reported failure that leaves the caller's UI disagreeing with the
         // state actually persisted.
         do {
-            try gatedStore.remove()
+            try gatedStore.remove(phone: securePairingStore.signedInPhone)
         } catch {
             Log.app.error("Left the gated device-secret copy behind: \(error.localizedDescription)")
         }
@@ -144,8 +148,8 @@ final class CredentialGateService {
 
     private func wire() {
         securePairingStore.secretGate = self
-        lockManager.loadGatedSecret = { [gatedStore] in
-            (try? gatedStore.load()) ?? nil
+        lockManager.loadGatedSecret = { [gatedStore, securePairingStore] in
+            (try? gatedStore.load(phone: securePairingStore.signedInPhone)) ?? nil
         }
     }
 
@@ -163,8 +167,8 @@ extension CredentialGateService: PairingSecretGate {
         return secret
     }
 
-    func write(_ secret: String) throws {
-        try gatedStore.store(secret)
+    func write(_ secret: String, phone: String?) throws {
+        try gatedStore.store(secret, phone: phone)
         // A re-registration can land after the lock engaged; the secret then
         // waits behind user presence like any other, never in memory.
         if !lockManager.isLocked {
@@ -172,7 +176,8 @@ extension CredentialGateService: PairingSecretGate {
         }
     }
 
-    /// Unpair: the gated copy goes with the pairing.
+    /// Unpair: the gated copy goes with the pairing, unless it is all that can still tell the server to
+    /// forget this phone (`PhoneRemoval.finishBehindUnlock`).
     ///
     /// Returns the names of anything it could not remove, and keeps going past
     /// the first failure. `SecurityWipe` needs the names — a step that cannot
@@ -182,7 +187,10 @@ extension CredentialGateService: PairingSecretGate {
     @discardableResult
     func removeAll() -> [String] {
         var failures: [String] = []
-        do { try gatedStore.remove() } catch { failures.append("deleteGatedSecret") }
+        let phone = securePairingStore.signedInPhone
+        if phone.map(isNeededToRemove) != true {
+            do { try gatedStore.remove(phone: phone) } catch { failures.append("deleteGatedSecret") }
+        }
         do { try appLockStore.setCredentialGateEnabled(false) } catch {
             failures.append("clearCredentialGateFlag")
         }

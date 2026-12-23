@@ -1137,7 +1137,10 @@ Contract: KyIdentity-server `docs/KEYRING.md` and
   `Pairing.signIn` gets one; one made by QR or link does not.
 - `PhoneRemoval` tells the server, only at a `HostedMail` origin. Only `200` with
   `ok`, the server's own `401` texts or the end time end a record; any other
-  answer keeps it, with growing waits and `Retry-After`. It must not run before
+  answer keeps it, with growing waits and `Retry-After`. A signed-in phone's secret
+  behind "Require unlock for notifications" has a gated item of its own; an erase
+  that cannot read it leaves that item, and a record without a secret, until the
+  person unlocks (`finishBehindUnlock`). It must not run before
   the startup wipe check has settled: a record can name the phone still here.
 - `KyPost Tests/keyringhandoff-vectors.json` is a verbatim copy of ky-primitives
   `keyringhandoff/testdata/vectors.json` at `a38f245e4cd778c72e084b91effd54eb1de37f3e`,

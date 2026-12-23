@@ -6,6 +6,7 @@ import Testing
 struct PhoneRemovalTests {
     private let items = MemoryItemStore()
     private let store: PhoneRemovalStore
+    private let gated = StubGatedStore()
     private let clock = Box(Date(timeIntervalSince1970: 1_800_000_000))
     private let sent = Box<[URLRequest]>([])
     /// Answers in order; the last one repeats.
@@ -28,7 +29,7 @@ struct PhoneRemovalTests {
     }
 
     private func removal() -> PhoneRemoval {
-        PhoneRemoval(store: store, transport: { [sent, answers] request, limit in
+        PhoneRemoval(store: store, gated: gated, transport: { [sent, answers] request, limit in
             #expect(limit == 4096)
             sent.mutate { $0.append(request) }
             let reply = answers.value[0]
@@ -204,6 +205,48 @@ struct PhoneRemovalTests {
         #expect(sent.value.count == 1 && removal.needingUnlock.isEmpty && removal.pending == ["d1"])
     }
 
+    @Test func unlockingGivesTheSecretUp() async throws {
+        try store.save(record(secret: nil))
+        gated.items = ["d1": "s1", "other": "x"]
+        let removal = removal()
+        await removal.run()
+        // Declined.
+        gated.failLoad = true
+        await removal.finishBehindUnlock()
+        #expect(sent.value.isEmpty && removal.needingUnlock == ["d1"] && gated.items.count == 2)
+        gated.failLoad = false
+        answers.value = [Reply(503), Reply(200, #"{"ok":true}"#)]
+        await removal.finishBehindUnlock()
+        #expect(try store.record(for: "d1") == record())
+        #expect(removal.needingUnlock.isEmpty && gated.items["d1"] == "s1")
+        // From now on no unlock is needed, in this process or the next.
+        await self.removal().run()
+        #expect(sent.value.count == 2 && items.keys.isEmpty)
+        #expect(gated.items == ["other": "x"])
+    }
+
+    /// The unlocked secret cannot be written to the record either: it is sent once, and the locked one stays.
+    @Test func anUnlockedSecretThatCannotBeWrittenIsStillSent() async throws {
+        try store.save(record(secret: nil))
+        gated.items = ["d1": "s1"]
+        items.failWrites = true
+        answers.value = [Reply(nil), Reply(200, #"{"ok":true}"#)]
+        let removal = removal()
+        await removal.run()
+        await removal.finishBehindUnlock()
+        #expect(removal.leftToThePerson.isEmpty && removal.needingUnlock == ["d1"] && gated.items["d1"] == "s1")
+        await removal.finishBehindUnlock()
+        #expect(items.keys.isEmpty && gated.items.isEmpty && removal.pending.isEmpty)
+    }
+
+    @Test func theEndTimeEndsALockedSecretToo() async throws {
+        try store.save(record(secret: nil, days: 1))
+        gated.items = ["d1": "s1"]
+        wait(86_400)
+        await removal().run()
+        #expect(items.keys.isEmpty && gated.items.isEmpty)
+    }
+
     @Test func aRecordThatWillNotGoIsToldAgain() async throws {
         try store.save(record())
         items.failRemoves = true
@@ -254,7 +297,7 @@ struct PhoneRemovalTests {
     @Test func aRecordWrittenDuringATryIsNotMissed() async throws {
         try store.save(record("a"))
         let late = record("b")
-        let removal = PhoneRemoval(store: store, transport: { [store, sent] request, _ in
+        let removal = PhoneRemoval(store: store, gated: gated, transport: { [store, sent] request, _ in
             if sent.value.isEmpty { try store.save(late) }
             sent.mutate { $0.append(request) }
             await Task.yield()

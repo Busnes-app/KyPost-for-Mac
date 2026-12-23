@@ -14,11 +14,13 @@ import Security
 
 /// Seam over the access-controlled item — real access control cannot run
 /// headless, so tests stub this.
+/// `phone` is the device ID of a Krotri Account sign-in, which gets an item of its own: an erase may have to
+/// leave it for `PhoneRemoval` while another phone's secret is stored. Nil for a pairing by QR or link.
 protocol GatedCredentialStoring {
-    func store(_ secret: String) throws
+    func store(_ secret: String, phone: String?) throws
     /// Nil when absent or when the user declines the presence prompt.
-    func load() throws -> String?
-    func remove() throws
+    func load(phone: String?) throws -> String?
+    func remove(phone: String?) throws
 }
 
 nonisolated final class GatedCredentialStore: GatedCredentialStoring, Sendable {
@@ -31,15 +33,15 @@ nonisolated final class GatedCredentialStore: GatedCredentialStoring, Sendable {
         self.service = service
     }
 
-    func store(_ secret: String) throws {
-        try remove()
+    func store(_ secret: String, phone: String?) throws {
+        try remove(phone: phone)
         guard let access = SecAccessControlCreateWithFlags(
             nil,
             kSecAttrAccessibleWhenUnlockedThisDeviceOnly,
             .userPresence,
             nil
         ) else { throw AccessControlError() }
-        var query = baseQuery()
+        var query = baseQuery(phone)
         query[kSecAttrAccessControl] = access
         query[kSecValueData] = Data(secret.utf8)
         let status = SecItemAdd(query as CFDictionary, nil)
@@ -48,8 +50,8 @@ nonisolated final class GatedCredentialStore: GatedCredentialStoring, Sendable {
         }
     }
 
-    func load() throws -> String? {
-        var query = baseQuery()
+    func load(phone: String?) throws -> String? {
+        var query = baseQuery(phone)
         query[kSecReturnData] = true
         query[kSecMatchLimit] = kSecMatchLimitOne
 
@@ -65,18 +67,18 @@ nonisolated final class GatedCredentialStore: GatedCredentialStoring, Sendable {
         }
     }
 
-    func remove() throws {
-        let status = SecItemDelete(baseQuery() as CFDictionary)
+    func remove(phone: String?) throws {
+        let status = SecItemDelete(baseQuery(phone) as CFDictionary)
         guard status == errSecSuccess || status == errSecItemNotFound else {
             throw KeychainStorage.KeychainError(status: status)
         }
     }
 
-    private func baseQuery() -> [CFString: Any] {
+    private func baseQuery(_ phone: String?) -> [CFString: Any] {
         [
             kSecClass: kSecClassGenericPassword,
             kSecAttrService: service,
-            kSecAttrAccount: Self.account,
+            kSecAttrAccount: phone.map { "\(Self.account).\($0)" } ?? Self.account,
             kSecUseDataProtectionKeychain: true,
         ]
     }

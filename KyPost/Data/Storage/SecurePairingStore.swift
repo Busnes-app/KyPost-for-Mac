@@ -42,7 +42,8 @@ struct Pairing: Equatable, Sendable {
 protocol PairingSecretGate: AnyObject {
     /// Throws MailSourceError.credentialUnavailable while the app is locked.
     func read() throws -> String
-    func write(_ secret: String) throws
+    /// `phone` as in `GatedCredentialStoring`: the pairing being written, not the stored one.
+    func write(_ secret: String, phone: String?) throws
     /// The pairing is being cleared (unpair) — drop the gated copy too.
     /// Returns the names of anything it could not remove, so a security wipe
     /// can report an incomplete erasure rather than a clean one. An ordinary
@@ -196,7 +197,7 @@ final class SecurePairingStore: @unchecked Sendable {
         // gate is on it must land behind user presence, never in the plain
         // item.
         if let secretGate {
-            try secretGate.write(pairing.deviceSecret)
+            try secretGate.write(pairing.deviceSecret, phone: pairing.signIn?.deviceId)
             try keychain.set("", forKey: Key.deviceSecret)
         } else {
             try keychain.set(pairing.deviceSecret, forKey: Key.deviceSecret)
@@ -222,6 +223,15 @@ final class SecurePairingStore: @unchecked Sendable {
         } else {
             try keychain.remove(Key.signIn)
         }
+    }
+
+    /// The signed-in phone this pairing is; nil for one made by QR or link.
+    var signedInPhone: String? {
+        lock.lock()
+        defer { lock.unlock() }
+        guard let data = try? keychain.data(forKey: Key.signIn) else { return nil }
+        return (try? JSONDecoder().decode(PairedSignIn.self, from: data))?.deviceId
+            ?? (try? keychain.string(forKey: Key.lastDeviceId))
     }
 
     /// What the server needs to forget this phone; nil when no sign-in is stored. Works on a half-erased

@@ -1541,7 +1541,7 @@ final class LockingSecretGate: PairingSecretGate {
         return written.value ?? "s1"
     }
 
-    func write(_ secret: String) throws { written.mutate { $0 = secret } }
+    func write(_ secret: String, phone: String?) throws { written.mutate { $0 = secret } }
 
     func removeAll() -> [String] { [] }
 }

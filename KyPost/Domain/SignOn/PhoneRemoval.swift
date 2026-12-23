@@ -39,6 +39,8 @@ final class PhoneRemoval {
     private static let maxReplyBytes = 4 * 1024
 
     @ObservationIgnored private let store: PhoneRemovalStore
+    /// Where a secret behind "Require unlock" stays until the person unlocks it.
+    @ObservationIgnored private let gated: any GatedCredentialStoring
     @ObservationIgnored private let origins: Set<String>
     @ObservationIgnored private let transport: HTTPClient.StreamTransport
     @ObservationIgnored private let now: () -> Date
@@ -50,11 +52,13 @@ final class PhoneRemoval {
 
     init(
         store: PhoneRemovalStore,
+        gated: any GatedCredentialStoring,
         origins: Set<String> = [HostedMail.production.origin, HostedMail.staging.origin],
         transport: @escaping HTTPClient.StreamTransport,
         now: @escaping () -> Date = Date.init
     ) {
         self.store = store
+        self.gated = gated
         self.origins = origins
         self.transport = transport
         self.now = now
@@ -73,6 +77,22 @@ final class PhoneRemoval {
             Log.app.error("Could not record a phone the server must forget: \(error)")
             unsaved.append(record)
         }
+    }
+
+    /// True while this phone's gated secret is the only way left to remove it.
+    func needsGatedSecret(_ phone: String) -> Bool {
+        guard let record = try? store.record(for: phone) else { return false }
+        return record.deviceSecret == nil
+    }
+
+    /// "Finish removing this phone": Face ID or the passcode gives the secret up to the record. Declining
+    /// changes nothing.
+    func finishBehindUnlock() async {
+        for id in needingUnlock.sorted() {
+            guard let secret = (try? gated.load(phone: id)) ?? nil, let record = (try? store.record(for: id)) ?? nil else { continue }
+            remember(PhoneRemovalRecord(deviceId: id, deviceSecret: secret, origin: record.origin, endsAt: record.endsAt))
+        }
+        await run()
     }
 
     /// A wipe replaces the graph, and this with it; what the person must still do stays on screen.
@@ -106,11 +126,14 @@ final class PhoneRemoval {
         let once = unsaved
         unsaved = []
         for record in once {
-            pending.remove(record.deviceId)
             if let secret = record.deviceSecret, origins.contains(record.origin),
                await send(origin: record.origin, auth: RelayAuth(deviceId: record.deviceId, deviceSecret: secret)) == .gone {
+                finish(record.deviceId)
                 continue
             }
+            // Unless an older record is there to try again with.
+            guard (try? store.deviceIds().contains(record.deviceId)) != true else { continue }
+            pending.remove(record.deviceId)
             leftToThePerson.insert(record.deviceId)
         }
         // A closed Keychain says nothing about what is owed: keep what is shown, try at the next call.
@@ -145,6 +168,7 @@ final class PhoneRemoval {
 
     private func finish(_ id: String) {
         do {
+            try gated.remove(phone: id)
             try store.remove(id)
             pending.remove(id)
             needingUnlock.remove(id)

@@ -428,6 +428,7 @@ final class SingletonGraph {
     lazy var securityWipe = SecurityWipe(state: wipeStateStore)
     lazy var phoneRemoval = PhoneRemoval(
         store: PhoneRemovalStore(items: keychain.sibling("phoneRemoval", accessible: .whenUnlocked)),
+        gated: gatedCredentialStore,
         transport: HTTPClient.streamTransport(session: relaySession)
     )
 
@@ -436,7 +437,8 @@ final class SingletonGraph {
         appLockStore: appLockStore,
         securePairingStore: securePairingStore,
         gatedStore: gatedCredentialStore,
-        lockManager: appLockManager
+        lockManager: appLockManager,
+        isNeededToRemove: { [weak self] in self?.phoneRemoval.needsGatedSecret($0) ?? false }
     )
 
     /// The account teardown over this graph's stores, for a pairing that
@@ -646,11 +648,12 @@ final class SingletonGraph {
         keychain: KeychainStorage = KeychainStorage(),
         database: AppDatabase? = nil,
         isDemo: Bool = SingletonGraph.launchIsDemo,
-        systemContactStore: (any SystemContactStoring)? = nil
+        systemContactStore: (any SystemContactStoring)? = nil,
+        gatedStore: any GatedCredentialStoring = GatedCredentialStore()
     ) throws {
         var userDefaults = userDefaults
         var keychain = keychain
-        var gatedStore: any GatedCredentialStoring = GatedCredentialStore()
+        var gatedStore = gatedStore
         var keyTag = EnrollmentVault.defaultKeyTag
 #if DEBUG
         self.isDemo = isDemo

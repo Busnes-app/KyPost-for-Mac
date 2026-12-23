@@ -51,13 +51,15 @@ private struct StubAuthenticator: DeviceAuthenticating {
 
 /// In-memory stand-in for the access-controlled Keychain item, which
 /// cannot run headless.
-private final class StubGatedStore: GatedCredentialStoring {
-    var stored: String?
+final class StubGatedStore: GatedCredentialStoring {
+    /// By phone; "" is a pairing by link.
+    var items: [String: String] = [:]
+    var stored: String? { items[""] }
     var failLoad = false
 
-    func store(_ secret: String) throws { stored = secret }
-    func load() throws -> String? { failLoad ? nil : stored }
-    func remove() throws { stored = nil }
+    func store(_ secret: String, phone: String?) throws { items[phone ?? ""] = secret }
+    func load(phone: String?) throws -> String? { failLoad ? nil : items[phone ?? ""] }
+    func remove(phone: String?) throws { items[phone ?? ""] = nil }
 }
 
 @MainActor

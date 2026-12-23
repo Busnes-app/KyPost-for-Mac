@@ -165,3 +165,39 @@ struct SecurityWipeNoticeBanner: View {
         }
     }
 }
+
+/// Shown when an erased phone's secret is behind "Require unlock for notifications": only the person can give it
+/// up, and until then the server keeps the phone.
+struct FinishRemovingPhoneBanner: View {
+    @Environment(\.theme) private var theme
+
+    let removal: PhoneRemoval
+    @State private var isWorking = false
+
+    var body: some View {
+        HStack(alignment: .top, spacing: 12) {
+            Image(systemName: "iphone.slash").foregroundStyle(theme.danger).accessibilityHidden(true)
+            VStack(alignment: .leading, spacing: 4) {
+                Text("Finish removing this phone").font(AppFont.ui(13, weight: .semibold))
+                Text("\(Brand.name) is erased here, but the server still trusts this phone. Unlock to remove it.")
+                    .font(AppFont.ui(12))
+            }
+            .foregroundStyle(theme.inkStrong)
+            Spacer(minLength: 8)
+            Button("Finish") {
+                isWorking = true
+                Task {
+                    await removal.finishBehindUnlock()
+                    isWorking = false
+                }
+            }
+            .buttonStyle(.plain)
+            .font(AppFont.ui(12, weight: .semibold))
+            .foregroundStyle(theme.accent)
+            .disabled(isWorking)
+        }
+        .padding(12)
+        .background(theme.panel)
+        .overlay(alignment: .bottom) { Rectangle().fill(theme.line).frame(height: 1) }
+    }
+}

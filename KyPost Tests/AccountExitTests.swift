@@ -18,6 +18,7 @@ import Testing
     private let database: AppDatabase
     private let vaultItems = MemoryItemStore()
     private let removals = MemoryItemStore()
+    private let gated = StubGatedStore()
     private let sent = Box<[String]>([])
     private let online = Box(true)
 
@@ -28,12 +29,12 @@ import Testing
     private func makeGraph() throws -> SingletonGraph {
         let graph = try SingletonGraph(
             userDefaults: UserDefaults(suiteName: suite)!, keychain: keychain, database: database,
-            systemContactStore: MockSystemContactStore()
+            systemContactStore: MockSystemContactStore(), gatedStore: gated
         )
         graph.enrollmentVault = EnrollmentVault(
             keychain: vaultItems, keyTag: "org.kysecurity.mail.tests.\(suite)", sealing: FakeKeySealing(), presence: PresenceContext()
         )
-        graph.phoneRemoval = PhoneRemoval(store: PhoneRemovalStore(items: removals), transport: { [sent, online] request, _ in
+        graph.phoneRemoval = PhoneRemoval(store: PhoneRemovalStore(items: removals), gated: gated, transport: { [sent, online] request, _ in
             guard online.value else { throw URLError(.notConnectedToInternet) }
             sent.mutate { $0.append(request.value(forHTTPHeaderField: "X-Kypost-Device-Id") ?? "") }
             return (Data(#"{"ok":true}"#.utf8), HTTPURLResponse(url: request.url!, statusCode: 200, httpVersion: nil, headerFields: nil)!)
@@ -49,7 +50,7 @@ import Testing
                 try await graph.emailDAO.forgetAccount()
                 try await graph.contactDAO.clearAll()
             }] + SecurityWipeSteps.build(graph: graph, defaultsDomain: suite)
-                .filter { ["enrollmentVault", "pairing", "userDefaults"].contains($0.name) }
+                .filter { ["enrollmentVault", "credentialGate", "pairing", "userDefaults"].contains($0.name) }
         }
         environment.makeGraphAfterWipe = { try makeGraph() }
         return environment
@@ -210,6 +211,97 @@ import Testing
         try await graph.makeAccountExit().steps(removingContacts: false, resuming: false) { _ in }[0].run()
         #expect(try graph.securePairingStore.loadPairing() != nil)
         #expect(try graph.securePairingStore.loadActivePairing() == nil)
+    }
+
+    // MARK: Behind "Require unlock for notifications"
+
+    /// A signed-in phone with the gate on. `launch()` comes up locked, as the failed-unlock reset finds it.
+    private func gate(_ graph: SingletonGraph) throws {
+        try graph.appLockStore.setLockEnabled(true)
+        #expect(graph.credentialGateService.enable())
+        #expect(gated.items == ["phone-1": "s-phone-1"])
+    }
+
+    @Test func aLockedSecretOutlivesTheWipeUntilThePersonUnlocks() async throws {
+        let before = try makeGraph()
+        try await fill(before)
+        try gate(before)
+        let environment = try launch()
+        environment.graph.credentialGateService.wireAtLaunch()
+        #expect(environment.graph.appLockManager.isLocked)
+
+        #expect(await environment.performSecurityWipe() == .complete)
+        try await expectErased(environment.graph, contacts: 0)
+        #expect(!environment.graph.appLockStore.credentialGateEnabled)
+        #expect(sent.value.isEmpty && gated.items == ["phone-1": "s-phone-1"])
+
+        // A new sign-in with the gate on has an item of its own.
+        try environment.graph.securePairingStore.savePairing(signedIn("phone-2"))
+        try environment.graph.appLockStore.setLockEnabled(true)
+        #expect(environment.graph.credentialGateService.enable())
+        await environment.graph.phoneRemoval.run()
+        #expect(environment.graph.phoneRemoval.needingUnlock == ["phone-1"])
+        await environment.graph.phoneRemoval.finishBehindUnlock()
+        #expect(sent.value == ["phone-1"] && removals.keys.isEmpty)
+        #expect(gated.items == ["phone-2": "s-phone-2"])
+    }
+
+    /// Cut off anywhere, the locked secret is still there to finish with.
+    @Test func aLockedSecretSurvivesAWipeCutOffAnywhere() async throws {
+        for done in 0...5 {
+            gated.items = [:]
+            let before = try makeGraph()
+            try await fill(before)
+            try gate(before)
+            let first = try launch()
+            first.graph.credentialGateService.wireAtLaunch()
+            first.graph.wipeStateStore.begin(hostileLocationEnabled: false)
+            let record = try #require(try first.graph.securePairingStore.removalRecord())
+            #expect(record.deviceSecret == nil)
+            if done > 0 { first.graph.phoneRemoval.remember(record) }
+            for step in first.makeWipeSteps(first.graph).prefix(max(0, done - 1)) { try await step.run() }
+
+            let environment = try launch()
+            environment.graph.credentialGateService.wireAtLaunch()
+            await environment.enforceWipeAtStartupOnce()
+            #expect(environment.startupWipeVerdict == .settled(.complete), "after \(done) steps")
+            #expect(gated.items == ["phone-1": "s-phone-1"], "after \(done) steps")
+            await environment.graph.phoneRemoval.run()
+            await environment.graph.phoneRemoval.finishBehindUnlock()
+            #expect(gated.items.isEmpty && removals.keys.isEmpty, "after \(done) steps")
+            try environment.graph.appLockStore.clearLockEnabled()
+        }
+    }
+
+    @Test func anUnlockedSecretGoesWithTheErase() async throws {
+        online.value = false
+        let graph = try makeGraph()
+        try await fill(graph)
+        try gate(graph)
+        #expect(await graph.makeAccountExit().run(removingContacts: false).result == .complete)
+        #expect(gated.items.isEmpty)
+        #expect(try PhoneRemovalStore(items: removals).record(for: "phone-1")?.deviceSecret == "s-phone-1")
+    }
+
+    @Test func aSignInWithTheGateOnGetsItsOwnItem() async throws {
+        let graph = try makeGraph()
+        try await fill(graph)
+        try gate(graph)
+        try graph.securePairingStore.savePairing(signedIn("phone-2"))
+        #expect(gated.items["phone-2"] == "s-phone-2" && gated.items["phone-1"] == "s-phone-1")
+        #expect(try keychain.string(forKey: "deviceSecret") == "")
+    }
+
+    /// With no record to finish it, keeping the secret would help nobody.
+    @Test func aLockedSecretWithoutARecordGoes() async throws {
+        let before = try makeGraph()
+        try await fill(before)
+        try gate(before)
+        removals.failWrites = true
+        let environment = try launch()
+        environment.graph.credentialGateService.wireAtLaunch()
+        #expect(await environment.performSecurityWipe() == .complete)
+        #expect(gated.items.isEmpty && environment.graph.phoneRemoval.leftToThePerson == ["phone-1"])
     }
 
     // MARK: Refusals

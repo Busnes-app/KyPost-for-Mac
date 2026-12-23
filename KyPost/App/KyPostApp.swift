@@ -214,6 +214,9 @@ struct KyPostApp: App {
                 if let notice = environment.wipeNotice {
                     SecurityWipeNoticeBanner(result: notice, removal: graph.phoneRemoval) { environment.dismissWipeNotice() }
                 }
+                if !graph.phoneRemoval.needingUnlock.isEmpty {
+                    FinishRemovingPhoneBanner(removal: graph.phoneRemoval)
+                }
                 appContent
             }
         }
