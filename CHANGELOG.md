@@ -4,6 +4,11 @@
 
 ### Changed
 
+- **HTML mail looks the way its sender laid it out.** A message with colours of its own is
+  shown on its own page, white unless it asks for another, in light and dark themes alike,
+  so its text no longer disappears in the dark. Tables keep their column widths. "Remote
+  images and content are blocked" appears only when the message refers to something remote.
+
 - **New icon and the Krotri Heather theme.** Heather replaces Busnes as the default
   theme, Keystone replaces Ocean and Damson replaces Ky, matching the other Krotri apps.
   If you used Busnes, your light or dark choice is kept; Ocean and Ky become Heather.
