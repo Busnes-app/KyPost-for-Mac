@@ -212,6 +212,43 @@ private struct CountingSchemeHandler: URLSchemeHandler {
         }
     }
 
+    // MARK: How a message looks
+
+    /// What WebKit makes of the reader's page, not only what the page says: a
+    /// message's `<body style>` lands on the reader's own `<body>`.
+    @Test(arguments: [
+        ("<p>x</p>", "rgb(238, 238, 238) rgb(17, 17, 34)"),
+        ("<p style=\"color:#333\">x</p>", "rgb(17, 17, 17) rgb(255, 255, 255)"),
+        ("<body style=\"color:#fff\">x", "rgb(17, 17, 17) rgb(255, 255, 255)"),
+        ("<body style=\"color:#fff;background:rgba(0,0,0,.5)\">x", "rgb(17, 17, 17) rgb(255, 255, 255)"),
+        ("<body bgcolor=\"#102030\" text=\"#fafafa\">x", "rgb(250, 250, 250) rgb(16, 32, 48)"),
+        ("<style>body{background:#102030;color:#fafafa}</style>x", "rgb(250, 250, 250) rgb(16, 32, 48)"),
+    ])
+    func textIsNeverOnTheWrongPage(_ html: String, _ expected: String) async throws {
+        let page = try await render(
+            readerDocument(html, ink: "#eeeeee", ground: "#111122", link: "#aaaaff"), allowsRemoteContent: false
+        )
+        let pair = try await page.callJavaScript(
+            "const s = getComputedStyle(document.body); return s.color + ' ' + s.backgroundColor"
+        ) as? String
+        #expect(pair == expected)
+    }
+
+    /// The sender's table keeps its width, and a long log line still wraps.
+    @Test func aMessageKeepsItsLayout() async throws {
+        let html = """
+        <table id="t" width="200"><tr><td width="150">a</td><td>b</td></tr></table>
+        <pre id="p" style="white-space:pre">log</pre>
+        """
+        let page = try await render(
+            readerDocument(html, ink: "#111111", ground: "#ffffff", link: "#0000ff"), allowsRemoteContent: false
+        )
+        let layout = try await page.callJavaScript(
+            "return document.getElementById('t').offsetWidth + ' ' + getComputedStyle(document.getElementById('p')).whiteSpace"
+        ) as? String
+        #expect(layout == "200 pre-wrap")
+    }
+
     // MARK: Over HTTP, where a loopback listener is allowed
 
     @Test(.enabled(if: loopbackListenerAllowed, "the sandboxed macOS host may not listen"))

@@ -612,6 +612,15 @@ Domain.
   allow-by-default branch here silently reopens the remote-content beacon.
   The remote-content block itself is a content rule list (root AGENTS.md);
   build reader pages only through `EmailBodyWebView.makePage`.
+- **A message with colours of its own is never recoloured**
+  (`Utilities/MailPaper.swift`, the web reader's and Android's rule): any text
+  or background colour, as an attribute or in CSS, puts it on white with
+  `#111111`, or on its `<body>` colour, in every theme. Ink and page change
+  together, so a lone `<body>` ink falls back too. Everything else gets the
+  theme's pair. Build the document only through `readerDocument`, and do not
+  add rules for the sender's tables or `*`. The remote-content banner shows
+  when `refersToRemoteContent` finds a reference; it is an offer only, and the
+  block never depends on it.
 
 ## Work Guidance
 

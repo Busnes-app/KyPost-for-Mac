@@ -960,43 +960,9 @@ struct EmailDetailView: View {
         pgpState == .clientProtected || pgpState == .decryptFailed
     }
 
-    /// Wraps the message HTML in the same themed scaffold Android uses
-    /// (EmailDetailActivity), so colors track the active palette.
+    /// The message on the theme's page, or on its own (`MailPaper`).
     private func themedHTML(_ body: String) -> String {
-        """
-        <html>
-        <head>
-            <meta charset="utf-8">
-            <meta name="viewport" content="width=device-width, initial-scale=1" />
-            <style>
-                body {
-                    font-family: "Space Grotesk", system-ui, -apple-system, sans-serif;
-                    font-size: 15px;
-                    line-height: 1.5;
-                    color: \(cssHex(theme.inkStrong));
-                    background-color: \(cssHex(theme.bg));
-                    margin: 0;
-                    padding: 12px;
-                    word-break: break-word;
-                    overflow-wrap: anywhere;
-                }
-                *, *::before, *::after {
-                    box-sizing: border-box;
-                    max-width: 100%;
-                    overflow-wrap: anywhere !important;
-                    word-break: break-word !important;
-                    white-space: normal !important;
-                }
-                a { color: \(cssHex(theme.link)); text-decoration: underline; }
-                img { max-width: 100%; height: auto; }
-                table { width: 100% !important; table-layout: fixed; }
-                td, th { overflow-wrap: anywhere; word-break: break-word; }
-                body pre { white-space: pre-wrap !important; overflow-wrap: anywhere; }
-            </style>
-        </head>
-        <body>\(body)</body>
-        </html>
-        """
+        readerDocument(body, ink: cssHex(theme.inkStrong), ground: cssHex(theme.bg), link: cssHex(theme.link))
     }
 
     private func cssHex(_ color: Color) -> String {
@@ -1154,6 +1120,9 @@ struct EmailBodyWebView: View {
     /// itself, so a different message (or a re-render) starts blocked again
     /// rather than inheriting one message's opt-in.
     @State private var remoteContentAllowedFor: String?
+    /// The message names remote content, so there is something to offer. The
+    /// block does not depend on it.
+    @State private var refersToRemote = false
     /// The rule list could not be compiled; the message is not rendered.
     @State private var blockerUnavailable = false
 
@@ -1166,7 +1135,7 @@ struct EmailBodyWebView: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
-            if !allowsRemoteContent {
+            if refersToRemote, !allowsRemoteContent {
                 remoteContentBanner
                     .padding(.horizontal)
                     .padding(.vertical, 10)
@@ -1192,6 +1161,7 @@ struct EmailBodyWebView: View {
             // `loadsSubresources` and the rule list are fixed at configuration
             // time, so opting in to remote content requires a fresh WebPage.
             page = nil
+            refersToRemote = refersToRemoteContent(html)
             do {
                 let page = try await Self.makePage(
                     allowsRemoteContent: allowsRemoteContent,
